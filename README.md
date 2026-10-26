@@ -51,7 +51,8 @@ The original v1.0.0 packages have been retired. Use the [latest release](https:/
 - Original-data sword attachment placement for the Prince and guard families.
 - Native cutscene composition, story-card colours, health flasks and RGB fades.
 - Five switchable graphics packs in this order: **Mac Native FULL v1.0.0**
-  (default), **DOS**, **SNES 1**, **SNES 2**, **SNES 3**.
+  (default), **DOS**, **SNES 1**, **SNES 2**, **SNES 3**. Switch on the fly
+  from setting > visual > graphics packs; No need to restart.
 
 SDLPoP gameplay, collision, animation timing and replay logic are preserved.
 
