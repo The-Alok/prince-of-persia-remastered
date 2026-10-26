@@ -64,13 +64,14 @@ screenshots of the Mac pack are also kept out of the current source tree.
 
 Each grid shows **DOS, SNES 1, SNES 2 and SNES 3**, in that order.
 
+**Dungeon — Level 1**
+
+![DOS and all three SNES packs in the same Level 1 dungeon scene](doc/images/graphics-packs-level1.png)
+
 **Palace — Level 5**
 
 ![DOS and all three SNES packs in the same palace scene](doc/images/graphics-packs.png)
 
-**Dungeon — Level 1**
-
-![DOS and all three SNES packs in the same Level 1 dungeon scene](doc/images/graphics-packs-level1.png)
 
 ## Downloads
 
@@ -87,15 +88,12 @@ The original v1.0.0 packages have been retired. Use the [latest release](https:/
 - Optional locally generated **Mac Native FULL v1.0.0**, first in the menu
   and preferred at startup when installed.
 
+Switch between installed packs on the fly in Settings → Visuals → Graphics
+pack; no restart is needed. Restart only after installing a newly generated
+pack so it can be discovered.
+
 SDLPoP gameplay, collision, animation timing and replay logic are preserved.
 
-## Validation limits
-
-Automated visual/reference and lifecycle checks pass. Windows startup and title
-rendering were checked under Wine; native Windows sound, input and a complete
-playthrough remain pending. Steam Deck testing and broader original-Mac motion
-comparisons also remain open. Build/startup checks are separate from live
-gameplay testing.
 
 ## Quick controls
 
