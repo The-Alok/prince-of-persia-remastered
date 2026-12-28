@@ -39,7 +39,7 @@ def main():
             raise SystemExit('Pass --source-ref with the matching source commit/tag when packaging a source export.')
         source_ref = command('git', 'rev-parse', 'HEAD').strip()
     if 'graphics_pack = mac_native_full' not in (ROOT/'SDLPoP.ini').read_text():
-        raise SystemExit('Native FULL must be the startup default.')
+        raise SystemExit('Macintosh Classic must be the preferred pack in the configuration.')
     contents = {}
     executable_names = set()
 
@@ -49,10 +49,16 @@ def main():
 
     # Explicit public-document list: ignored local development notes must not
     # enter downloads merely because they still exist in the working tree.
-    for name in ('SDLPoP.ini', 'COPYING', 'README.md'):
+    for name in ('SDLPoP.ini', 'COPYING', 'README.md', 'CREDITS.md', 'README.upstream.md', 'doc/BUILD.md'):
         add(ROOT/name)
     for name in ('gameplay-level1-mac.png', 'gameplay-mac.png',
-                 'graphics-packs.png', 'graphics-packs-level1.png', 'welcome.png'):
+                 'dos-dungeon.png', 'dos-palace.png', 'crimson-dungeon.png', 'crimson-palace.png',
+                 'emerald-dungeon.png', 'emerald-palace.png', 'midnight-dungeon.png', 'midnight-palace.png',
+                 'welcome.png', 'graphics-manager.png',
+                 'sands-dungeon.png', 'sands-palace.png', 'sands-hall.png',
+                 'launcher-type.png', 'launcher-type.LICENSE'):
+        if not (ROOT/'doc/images'/name).is_file():
+            raise SystemExit(f'Missing preview asset: {name}')
         add(ROOT/'doc/images'/name)
     for name in ('COPYING.LIB', 'PROVENANCE'):
         add(ROOT/'src/third_party/libxad'/name, 'licenses/libxad/'+name)
@@ -67,10 +73,12 @@ def main():
         path = ROOT/relative
         if not path.resolve().is_relative_to((ROOT/'data').resolve()):
             raise SystemExit(f'Invalid bundled-data path: {relative}')
+        if path.suffix.lower() in ('.pak', '.ppr') and relative != 'data/res_dos.pak':
+            raise SystemExit(f'Optional graphics pack in release inventory: {relative}')
         if path.name.startswith(('res_mac_native', 'res_mac_color')) or '_macgroup' in path.name:
             raise SystemExit(f'Macintosh import cannot be bundled: {relative}')
         if digest(path.read_bytes()) != expected:
-            raise SystemExit(f'Bundled DOS/SNES data changed: {relative}')
+            raise SystemExit(f'Bundled DOS Classic data changed: {relative}')
         add(path)
     for name in ('mods/mods.txt', 'replays/replays.txt'):
         add(ROOT/name)
@@ -78,7 +86,8 @@ def main():
                 'source': f'https://github.com/The-Alok/prince-of-persia-remastered/tree/{source_ref}',
                 'upstream': 'https://github.com/NagyD/SDLPoP',
                 'graphics_reference': 'https://github.com/chanunnaki/SDLPoP-PSP',
-                'macintosh_graphics': 'not bundled; launcher imports your own Macintosh colour-game disk',
+                'bundled_graphics': ['dos'],
+                'optional_graphics': 'https://prince-remastered-packs.pages.dev/',
                 'live_full_game_and_steam_deck_tests': 'pending; build/startup checks are separate from native playthrough testing'}
     if args.platform == 'linux':
         if platform.system() != 'Linux' or platform.machine() != 'x86_64':
@@ -114,6 +123,9 @@ def main():
                     add(path, relative.as_posix())
         contents['launch.bat'] = b'@echo off\r\ncd /d "%~dp0"\r\nstart "" "%~dp0prince.exe" %*\r\n'
         metadata.update(bundled_runtime='See BUILD_INFO_WINDOWS.json and licenses/', native_windows_playtest='pending')
+    packs = {name for name in contents if name.lower().endswith(('.pak', '.ppr'))}
+    if packs != {'data/res_dos.pak'}:
+        raise SystemExit(f'Expected only DOS Classic in release, got {packs}')
     contents['BUILD_INFO.json'] = (json.dumps(metadata, indent=2)+'\n').encode()
     contents['SHA256SUMS'] = ''.join(f'{digest(contents[name])}  {name}\n' for name in sorted(contents)).encode()
     base = f'prince-of-persia-remastered-v{VERSION}-{args.platform}-x86_64'

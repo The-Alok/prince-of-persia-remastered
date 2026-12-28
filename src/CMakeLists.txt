@@ -77,6 +77,8 @@ set(SOURCE_FILES
         seg007.c
         seg008.c
         seg009.c
+        sands_dungeon.c
+        sands_palace.c
         pak.c
         pak.h
         video_filters.c
@@ -96,7 +98,7 @@ if (NOT(APPLE AND CREATE_BUNDLE))
     if(NOT PSP)
         add_executable(prince-engine ${SOURCE_FILES})
         set_target_properties(prince-engine PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PrinceOfPersiaRemastered_SOURCE_DIR}/../runtime")
-        add_executable(prince launcher.c mac_asset_import.c mac_archive.c icon.rc)
+        add_executable(prince launcher.c pack_install.c mac_asset_import.c mac_archive.c icon.rc)
     else()
         add_executable(prince ${SOURCE_FILES})
     endif()
@@ -139,7 +141,7 @@ endif()
 
 if(WIN32)
     target_link_libraries(prince mingw32 SDL2main SDL2 SDL2_image)
-    target_link_libraries(prince comdlg32)
+    target_link_libraries(prince comdlg32 winhttp bcrypt)
     if(TARGET prince-engine)
         target_link_libraries(prince-engine mingw32 SDL2main SDL2 SDL2_image)
     endif()
@@ -165,7 +167,7 @@ elseif(PSP) # Linux, *BSD, etc.
 		TITLE prince
 	)
 else()
-    	target_link_libraries(prince SDL2 SDL2_image m)
+    target_link_libraries(prince SDL2 SDL2_image m crypto)
     if(TARGET prince-engine)
         target_link_libraries(prince-engine SDL2 SDL2_image m)
     endif()

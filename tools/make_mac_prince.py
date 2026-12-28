@@ -2,7 +2,7 @@
 """
 Build data/res_mac_prince.pak from data/res_snes_alt.pak.
 
-Mac Prince = the SNES Alt pack with the Prince recoloured: light-blue turban,
+SNES Crimson is SNES Emerald with the Prince recoloured: light-blue turban,
 red vest, white trousers, tan skin and orange shoes.
 
 Only the Prince (KID) sprites change. Each KID sprite carries the same 16-colour

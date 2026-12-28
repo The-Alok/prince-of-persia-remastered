@@ -2159,7 +2159,9 @@ void draw_full_image(enum full_image_id id) {
 		/* CODE 3:$0ED6 fills before drawing SHPD 40's transparent frame.
 		 * Intro uses CLUT 23 (#100060); ending uses CLUT 16 (#800000).
 		 * These are physical pixels; story text retains its logical anchor. */
-		draw_native_rect_physical(0, 0, decoded_image->w, decoded_image->h, mac_story_background_rgb);
+		Uint32 background = uses_sands_time() ?
+			(mac_story_background_rgb == 0x100060 ? 0x0C303D : 0x4C3027) : mac_story_background_rgb;
+		draw_native_rect_physical(0, 0, decoded_image->w, decoded_image->h, background);
 		draw_native_image_physical(decoded_image, xpos * 2, ypos * 2);
 		return;
 	}
@@ -2521,7 +2523,7 @@ const rect_type splash_text_2_rect = {50, 0, 200, 320};
 
 const char* splash_text_1 = REMASTERED_NAME "\nv" REMASTERED_VERSION;
 const char* splash_text_2 =
-		"Macintosh graphics at native 640x400.\n"
+		"Choose a style in Graphics Packs.\n"
 		"\n"
 		"Esc - Settings and quicksave menu.\n"
 		"F6 / F9 - Quicksave / quickload.\n"

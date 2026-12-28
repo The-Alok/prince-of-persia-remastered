@@ -125,6 +125,7 @@ typedef struct midtable_type {
 	byte use_physical;
 	short physical_w, physical_h;
 	Uint32 fill_rgb;
+	short render_dx, render_dy; /* physical pixels; presentation only */
 } midtable_type;
 
 typedef struct wipetable_type {
@@ -372,6 +373,7 @@ typedef struct objtable_type {
 	byte obj_type;
 	rect_type clip;
 	byte tilepos;
+	short render_dx, render_dy; /* physical pixels; never gameplay/sorting */
 } objtable_type;
 
 typedef struct frame_type {

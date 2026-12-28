@@ -1,2 +1,7 @@
 # Preserve the imported manifest bytes, including their original CRLF endings.
 *.csv -text whitespace=cr-at-eol
+
+# GitHub source archives should also start with DOS only.
+data/res_mac_prince.pak export-ignore
+data/res_snes_alt.pak export-ignore
+data/res_snes.pak export-ignore

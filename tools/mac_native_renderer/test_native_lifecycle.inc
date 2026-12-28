@@ -40,14 +40,20 @@ static void check_native_lifecycle(void) {
 	/* Real menu pack switching replaces the PAK buffer and frees/reloads chtabs. */
 	byte original_pack = graphics_pack_index;
 	const char* packs[] = {"mac_native_full", "dos", "mac_prince", "snes_alt", "snes"};
-	const char* names[] = {"Mac Native FULL v" REMASTERED_VERSION, "DOS", "SNES 1", "SNES 2", "SNES 3"};
-	assert(num_available_paks == 5); ++checks;
+	const char* names[] = {"Macintosh Classic", "DOS Classic", "SNES Crimson", "SNES Emerald", "SNES Midnight"};
+	assert(num_available_paks == 5 || num_available_paks == 6); ++checks;
 	for (unsigned i = 0; i < COUNT(packs); ++i) {
 		assert(strcmp(available_paks[i].id, packs[i]) == 0 &&
 		       strcmp(available_paks[i].name, names[i]) == 0); ++checks;
 	}
 	assert(graphics_pack_index == 0); ++checks;
 	assert(uses_mac_native_full()); ++checks;
+	if (num_available_paks == 6) {
+		assert(strcmp(available_paks[5].id, "sands_time") == 0 &&
+		       strcmp(available_paks[5].name, "Sands Reimagined") == 0); ++checks;
+		assert(switch_graphics_pack(5) && uses_mac_native_full() && uses_sands_time()); ++checks;
+		assert(switch_graphics_pack(original_pack) && !uses_sands_time()); ++checks;
+	}
 	for (int repeat = 0; repeat < 8; ++repeat) {
 		for (unsigned pack = 0; pack < COUNT(packs); ++pack) {
 			int found = 0;

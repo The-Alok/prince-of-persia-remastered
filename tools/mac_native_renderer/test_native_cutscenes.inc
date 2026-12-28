@@ -113,6 +113,10 @@ static void cut_frame(const char* label) {
 static void cut_sequence(const char* name, int frames) {
  for (int i=0;i<frames;++i) {
   play_both_seq(); cut_frame(name);
+  if (uses_sands_time() && getenv("SDLPOP_MOTION_FRAMES")) {
+   char motion[128]; snprintf(motion,sizeof(motion),"%s-motion-%03d",name,i);
+   save_audit(offscreen_surface,motion);
+  }
   if (i==frames-1) save_audit(offscreen_surface,name);
  }
 }
@@ -272,4 +276,28 @@ void check_native_cutscenes(const char* output) {
  printf("Cutscene audit: %d checks, %d failures\n",cut_checks,cut_failures);
  fflush(stdout);
  assert(cut_failures==0);
+}
+
+/* Same recovered prop anchors and real sequences, using registered new art.
+ * Story-card and DOS-loader scope oracles stay with the original native suite. */
+void check_sands_cutscenes(const char* output) {
+ assert(uses_sands_time()); audit_output=output; cut_checks=cut_failures=cut_pillar_cases=0;
+ for (int i=0;i<16;++i) if(i!=1) {
+  char path[160]; snprintf(path,sizeof(path),".build/sands-time/cutscene-art/%d.png",i?960+i:951);
+  cut_source[i]=IMG_Load(path); assert(cut_source[i]);
+ }
+ free_peels(); clear_tile_wipes(); is_blind_mode=0; draw_mode=0;
+ united_with_shadow=0; stop_sounds();
+ for(cut_variant=0;cut_variant<2;++cut_variant) {
+  int height=offscreen_surface->h;
+  load_intro(cut_variant,capture_cutscene,0);
+  cut_check(offscreen_surface->h==height && !is_cutscene,"redrawn cutscene restores gameplay buffer");
+ }
+ cut_check(cut_pillar_cases>0,"redrawn actors crossed foreground pillar");
+ free_surface(offscreen_surface); offscreen_surface=make_offscreen_buffer(&screen_rect);
+ load_intro(0,cut_fullscreen_entry,0);
+ cut_check(offscreen_surface->h==400,"redrawn title-sized cutscene buffer");
+ for(int i=0;i<16;++i) if(cut_source[i]) { SDL_FreeSurface(cut_source[i]); cut_source[i]=NULL; }
+ printf("SANDS CUTSCENE AUDIT: %d checks, %d failures; registered new-art composition and actual actor/prop sequences\n",cut_checks,cut_failures);
+ fflush(stdout); assert(cut_failures==0);
 }

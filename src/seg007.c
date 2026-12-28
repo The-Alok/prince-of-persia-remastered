@@ -373,7 +373,7 @@ void animate_spike() {
 	/* v11.1 Mac native spike sprites extend a few physical pixels above the
 	 * original DOS 0x21-logical-pixel wipe. During retraction those pixels
 	 * were outside the cleared band and survived as detached white spike tips.
-	 * Keep DOS behavior unchanged, but give Mac Native FULL a 0x25-high wipe
+	 * Keep DOS behavior unchanged, but give Macintosh Classic a 0x25-high wipe
 	 * for both the spike tile and its right-neighbor component. Rendering only;
 	 * spike timing, modifier state and collision are untouched. */
 	if (uses_mac_native_full()) {
@@ -945,6 +945,7 @@ void loose_shake(int arg_0) {
 
 // seg007:0EB8
 int remove_loose(int room, int tilepos) {
+	sands_dungeon_floor_removed(room, tilepos);
 	curr_room_tiles[tilepos] = tiles_0_empty;
 	// note: the level type is used to determine the modifier of the empty space left behind
 	return custom->tbl_level_type[current_level];

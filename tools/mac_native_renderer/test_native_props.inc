@@ -79,9 +79,90 @@ static void check_prop_torches(const char* env) {
 			char label[120]; snprintf(label,sizeof(label),"%s-torch%d-row%d-edge%d-phase%d",env,debris,row,edge,phase);
 			compare_floor(label);
 			assert(random_seed==seed && level.bg[pos]==modifier);
-			if (row==1 && edge==1 && phase<9) save_audit(offscreen_surface,label);
+			if (row==1 && edge==1 && (phase<9 || uses_sands_time())) save_audit(offscreen_surface,label);
+			if (getenv("SDLPOP_TORCH_ONLY_AUDIT") && row==1 && edge==1 && !debris)
+				printf("TORCH FRAME %s phase%d frame%d\n",env,phase,level.bg[pos]);
 		}
 	}
+}
+
+void check_sands_torches(const char* output) {
+	assert(uses_sands_time());audit_output=output;checks=failures=0;
+	dword saved_seed=random_seed;
+	for(int palace=0;palace<2;++palace) {
+		load_lev_spr(palace?4:1);
+		random_seed=0x53414e44; /* Reproducible old/new animation comparison. */
+		check_prop_torches(palace?"palace":"dungeon");
+	}
+	random_seed=saved_seed;
+	printf("TORCH AUDIT: %d checks, %d failures;9 poses,45 real pose/flicker steps,3 rows,4 edges,plain/debris,dungeon/palace\n",checks,failures);
+	assert(failures==0);
+}
+
+/* Hanging redraws the previous cell on MID as well as BACK. A clean static
+ * torch is the independent reference for its artwork/clearing matte, even
+ * while the Prince moves below it. Exercise actual draw_moving() plus the
+ * exposed-neighbor redraw request; do not call the flame helper directly. */
+void check_sands_hanging_torches(const char* output) {
+	assert(uses_sands_time());audit_output=output;
+	const int poses[]={87,90,99,135,138,140,141,144,149,15};
+	int cases=0, bad=0, submitted=0;
+	dword saved_seed=random_seed;
+	for(int palace=0;palace<2;++palace) {
+		load_lev_spr(palace?4:1);
+		for(int row=0;row<3;++row) for(int facing=0;facing<2;++facing) {
+			setup_floor(tiles_19_torch,tiles_1_floor,row,4);
+			level.fg[row*10+3]=tiles_0_empty;
+			if(row<2)for(int col=0;col<10;++col)
+				level.fg[(row+1)*10+col]=(col==4 || col==5)?tiles_20_wall:tiles_0_empty;
+			Kid=(char_type){0}; Kid.charid=charid_0_kid; Kid.room=1;
+			Kid.x=facing?141:115; Kid.curr_col=4; Kid.curr_row=row+1;
+			Kid.y=y_land[row+1]+67; Kid.alive=-1;
+			Kid.direction=facing?dir_FF_left:dir_0_right;
+			Kid.sword=sword_0_sheathed;
+			for(int step=0;step<COUNT(poses);++step) for(int phase=0;phase<9;++phase) {
+				Kid.frame=poses[step];
+				Kid.action=step<3?actions_6_hang_straight:step<9?actions_2_hang_climb:actions_0_stand;
+				level.bg[row*10+4]=phase;
+				render_full_floor();
+				SDL_Surface* clean=SDL_ConvertSurfaceFormat(offscreen_surface,SDL_PIXELFORMAT_ARGB8888,0);assert(clean);
+				char_type actor=Kid; level_type map=level; dword seed=random_seed;
+				/* Native airborne routing, including the previous-cell actor case. */
+				set_redraw2(row*10+5,1);
+				render_people_changes();
+				SDL_Surface* actual=SDL_ConvertSurfaceFormat(offscreen_surface,SDL_PIXELFORMAT_ARGB8888,0);assert(actual);
+				int flames=0, different=0;
+				for(int i=0;i<midtable_count;++i) {
+					midtable_type* e=&midtable[i];
+					if(e->chtab_id!=id_chtab_1_flameswordpotion || e->id>=9) continue;
+					assert(e->use_physical && e->id==phase);++flames;
+					image_type* image=get_image(e->chtab_id,e->id);
+					for(int y=MAX(0,e->physical_y);y<MIN(384,e->physical_y+image->h);++y) {
+						Uint32* a=(Uint32*)((byte*)actual->pixels+y*actual->pitch);
+						Uint32* b=(Uint32*)((byte*)clean->pixels+y*clean->pitch);
+						for(int x=MAX(0,e->physical_x);x<MIN(640,e->physical_x+image->w);++x)
+							if((a[x]^b[x])&0x00FFFFFFu)++different;
+					}
+				}
+				assert(flames>0);submitted+=flames;++cases;
+				assert(!memcmp(&actor,&Kid,sizeof(actor)) && !memcmp(&map,&level,sizeof(map)) && seed==random_seed);
+				if(different) {
+					++bad;
+					if(bad<=2) {
+						printf("HANG TORCH FAIL %s row%d facing%d pose%d flame%d: %d pixels\n",palace?"palace":"dungeon",row,facing,poses[step],phase,different);
+						save_audit(offscreen_surface,palace?"FAIL-palace-hang-flame":"FAIL-dungeon-hang-flame");
+						save_audit(clean,palace?"palace-hang-clean-reference":"dungeon-hang-clean-reference");
+					}
+				}
+				if(output && row==1 && facing==0 && step==0 && phase==0)
+					save_audit(offscreen_surface,palace?"palace-hang-flame":"dungeon-hang-flame");
+				SDL_FreeSurface(actual);SDL_FreeSurface(clean);
+			}
+		}
+	}
+	random_seed=saved_seed;
+	printf("HANG TORCH AUDIT: %d cases, %d MID flames, %d failures; hang/climb/stand,9 fire poses,3 rows,both facings,dungeon/palace; actor/map/RNG preserved\n",cases,submitted,bad);
+	fflush(stdout);assert(bad==0);
 }
 
 static void check_sword_edges(const char* env) {

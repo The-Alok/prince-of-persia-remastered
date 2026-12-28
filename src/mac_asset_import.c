@@ -378,10 +378,25 @@ static int write_bytes(Writer *w, const void *data, size_t n) {
     return 1;
 }
 
-static int install_entries(Entry *entries, const char *pack, Error *e) {
+static int write_entries(Writer *w, Entry *entries) {
+    qsort(entries, 1640, sizeof(*entries), entry_order);
+    Byte header[16] = {0}; memcpy(header, "POPSPAK1", 8); put32(header + 8, 1); put32(header + 12, 1640);
+    int ok = write_bytes(w, header, sizeof(header)); uint32_t offset = 16 + 1640 * 36;
+    for (unsigned i = 0; i < 1640 && ok; i++) {
+        Entry *x = entries + i; Byte row[36] = {0};
+        memcpy(row, x->folder, 16); memcpy(row + 16, x->ext, 4);
+        put16(row + 20, x->id); put16(row + 22, x->w); put16(row + 24, x->h);
+        row[26] = x->colors; row[27] = x->flags; put32(row + 28, offset); put32(row + 32, x->size);
+        if (x->size > UINT32_MAX - offset) { ok = 0; break; }
+        offset += x->size; ok = write_bytes(w, row, sizeof(row));
+    }
+    for (unsigned i = 0; i < 1640 && ok; i++) ok = write_bytes(w, entries[i].payload, entries[i].size);
+    return ok;
+}
+
+static int write_atomic(Entry *entries, const char *pack, const void *bytes, size_t size, int replace, Error *e) {
     size_t length = strlen(pack) + 80; char *temporary = malloc(length);
     if (!temporary) return fail(e, "Not enough memory for the output path.");
-    qsort(entries, 1640, sizeof(*entries), entry_order);
 #ifdef _WIN32
     SDL_snprintf(temporary, length, "%s.import-%lu-%llu.tmp", pack, (unsigned long)GetCurrentProcessId(), (unsigned long long)SDL_GetPerformanceCounter());
     wchar_t *tw = wide_path(temporary), *pw = wide_path(pack);
@@ -396,26 +411,17 @@ static int install_entries(Entry *entries, const char *pack, Error *e) {
     Writer w = {open(temporary, O_WRONLY | O_CREAT | O_EXCL, 0600)};
     if (w.handle < 0) { free(temporary); return fail(e, "Cannot save graphics here. Move the whole game folder to a writable location and try again."); }
 #endif
-    Byte header[16] = {0}; memcpy(header, "POPSPAK1", 8); put32(header + 8, 1); put32(header + 12, 1640);
-    int ok = write_bytes(&w, header, sizeof(header)); uint32_t offset = 16 + 1640 * 36;
-    for (unsigned i = 0; i < 1640 && ok; i++) {
-        Entry *x = entries + i; Byte row[36] = {0};
-        memcpy(row, x->folder, 16); memcpy(row + 16, x->ext, 4);
-        put16(row + 20, x->id); put16(row + 22, x->w); put16(row + 24, x->h);
-        row[26] = x->colors; row[27] = x->flags; put32(row + 28, offset); put32(row + 32, x->size);
-        if (x->size > UINT32_MAX - offset) { ok = 0; break; }
-        offset += x->size; ok = write_bytes(&w, row, sizeof(row));
-    }
-    for (unsigned i = 0; i < 1640 && ok; i++) ok = write_bytes(&w, entries[i].payload, entries[i].size);
+    int ok = entries ? write_entries(&w, entries) : write_bytes(&w, bytes, size);
 #ifdef _WIN32
     if (!FlushFileBuffers(w.handle)) ok = 0;
     if (!CloseHandle(w.handle)) ok = 0;
-    if (ok) ok = MoveFileExW(tw, pw, MOVEFILE_WRITE_THROUGH) != 0; /* No replacement. */
+    if (ok) ok = MoveFileExW(tw, pw, MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)) != 0;
     DeleteFileW(tw); free(tw); free(pw);
 #else
     if (fsync(w.handle)) ok = 0;
     if (close(w.handle)) ok = 0;
-    if (ok) {
+    if (ok && replace) ok = rename(temporary, pack) == 0;
+    else if (ok) {
         /* renameat2 also supports writable filesystems without hard links. */
 #if defined(__linux__) && defined(RENAME_NOREPLACE)
         ok = renameat2(AT_FDCWD, temporary, AT_FDCWD, pack, RENAME_NOREPLACE) == 0;
@@ -428,6 +434,10 @@ static int install_entries(Entry *entries, const char *pack, Error *e) {
 #endif
     free(temporary);
     return ok ? 1 : fail(e, "Could not finish saving the graphics. Check free space and permissions; existing files were preserved.");
+}
+
+int launcher_save_file(const char *path, const void *data, size_t size, int replace) {
+    return write_atomic(NULL, path, data, size, replace, NULL);
 }
 
 typedef struct {
@@ -523,7 +533,7 @@ int mac_import_disk(const char *disk, const char *pack, char *error, size_t erro
     if(!read_sources(disk,&sources))goto done;
     Span color={sources.color,sources.color_size},cf={sources.color_fork,sources.color_fork_size},app={sources.application,sources.application_size},clut;
     if(!resource(app,"clut",2000,&clut)||!build_entries(color,cf,clut,entries,&e))goto done;
-    ok=install_entries(entries,pack,&e);
+    ok=write_atomic(entries,pack,NULL,0,0,&e);
  done:
     if(entries)for(unsigned i=0;i<1640;i++)free(entries[i].payload);
     free(entries);free_sources(&sources);return ok;

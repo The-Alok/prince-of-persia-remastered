@@ -374,7 +374,7 @@ setting_type visuals_settings[] = {
 		{.id = SETTING_GRAPHICS_PACK, .style = SETTING_STYLE_NUMBER, .number_type = SETTING_BYTE,
 				.min = 0, .max = 3, .linked = &graphics_pack_index, .required = &multiple_paks_available,
 				.text = "Graphics pack (F8)",
-				.explanation = "Mac Native FULL - Native Macintosh rooms, actors and cutscenes (default).\nDOS - Classic PC graphics.\nSNES 1 - Recoloured Prince variant.\nSNES 2 - Alternative SNES graphics.\nSNES 3 - Base SNES graphics."},
+				.explanation = "F8 cycles installed graphics packs.\nOpen Graphics Packs in the launcher to install more."},
 		{.id = SETTING_FULLSCREEN, .style = SETTING_STYLE_TOGGLE, .linked = &start_fullscreen,
 				.text = "Start fullscreen",
 				.explanation = "Start the game in fullscreen mode.\nYou can also toggle fullscreen by pressing Alt+Enter."},

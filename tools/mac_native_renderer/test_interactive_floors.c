@@ -337,6 +337,8 @@ static void check_gates(const char* env) {
 		char name[128];
 		snprintf(name, sizeof(name), "%s-gate-row%d-closed", env, row);
 		save_audit(offscreen_surface, name);
+		SDL_Surface* fixed_posts=NULL;
+		if(uses_sands_time())fixed_posts=SDL_ConvertSurfaceFormat(offscreen_surface,SDL_PIXELFORMAT_ARGB8888,0);
 		for (int phase = 0; phase < 3; ++phase) {
 			/* Real opening, slow closing, and fast closing animation states. */
 			sbyte anim_type = phase == 0 ? 2 : phase == 1 ? 0 : 3;
@@ -344,6 +346,9 @@ static void check_gates(const char* env) {
 				get_room_address(1);
 				curr_room_modif[pos] = 188;
 				render_full_floor();
+			}
+			if(fixed_posts && row==1) {
+				snprintf(name,sizeof(name),"blackiron-gate-phase%d-start",phase);save_audit(offscreen_surface,name);
 			}
 			for (int step = 0; step < 256; ++step) {
 				select_audit_tile(pos);
@@ -360,10 +365,27 @@ static void check_gates(const char* env) {
 				render_floor_changes();
 				snprintf(name, sizeof(name), "%s-gate-row%d-phase%d-mod%d", env, row, phase, level.bg[pos]);
 				compare_floor(name);
+				if(fixed_posts) {
+					SDL_Surface* actual=SDL_ConvertSurfaceFormat(offscreen_surface,SDL_PIXELFORMAT_ARGB8888,0);assert(actual);
+					int same=1;
+					for(int side=0;side<2;++side)for(int yy=row*126+4;yy<row*126+90;++yy)
+					for(int xx=side?356:306;xx<(side?370:320);++xx) {
+						Uint32 a=*((Uint32*)((byte*)actual->pixels+yy*actual->pitch)+xx);
+						Uint32 b=*((Uint32*)((byte*)fixed_posts->pixels+yy*fixed_posts->pitch)+xx);
+						if((a&0xffffff)!=(b&0xffffff))same=0;
+					}
+					SDL_FreeSurface(actual);++checks;
+					if(!same) { ++failures;printf("GATE POST FAIL row%d phase%d mod%d\n",row,phase,level.bg[pos]); }
+					int old_pose=MIN(old_modifier,188)/4,new_pose=MIN(level.bg[pos],188)/4;
+					if(row==1 && (old_pose!=new_pose || step==0 || anim_type<0)) {
+						snprintf(name,sizeof(name),"blackiron-gate-phase%d-step%03d-mod%03d",phase,step,level.bg[pos]);save_audit(offscreen_surface,name);
+					}
+				}
 				if (row == 1 && (step == 0 || step == 23 || anim_type < 0)) save_audit(offscreen_surface, name);
 				if (anim_type < 0) break;
 			}
 		}
+		SDL_FreeSurface(fixed_posts);
 	}
 }
 
@@ -429,7 +451,7 @@ static void check_exit_doors(const char* env) {
 					char label[128];
 					snprintf(label, sizeof(label), "%s-exit-row%d-entry%d-phase%d-mod%d", env, row, entrance, phase, level.bg[pos]);
 					compare_floor(label);
-					if (row == 1 && (step == 0 || step == 21 || anim_type < 0)) save_audit(offscreen_surface, label);
+					if (row == 1 && ((uses_sands_time() && !entrance && !strcmp(env,"palace")) || step == 0 || step == 21 || anim_type < 0)) save_audit(offscreen_surface, label);
 					if (anim_type < 0) {
 						if (phase == 0) check_exit_clip(row);
 						break;
@@ -1277,4 +1299,5 @@ void check_palace_walls(const char* output) {
 #include "test_native_cutscenes.inc"
 #include "test_native_ui.inc"
 #include "test_native_combat.inc"
+#include "test_sands_combat.inc"
 #include "test_native_world.inc"

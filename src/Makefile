@@ -4,7 +4,7 @@ CC = gcc
 RM = rm -f
 
 HFILES = common.h config.h data.h proto.h types.h pak.h mac_asset_import.h mac_archive.h video_filters.h
-OBJ = main.o data.o seg000.o seg001.o seg002.o seg003.o seg004.o seg005.o seg006.o seg007.o seg008.o seg009.o pak.o video_filters.o seqtbl.o replay.o options.o lighting.o screenshot.o menu.o midi.o opl3.o stb_vorbis.o
+OBJ = main.o data.o seg000.o seg001.o seg002.o seg003.o seg004.o seg005.o seg006.o seg007.o seg008.o seg009.o sands_dungeon.o sands_palace.o pak.o video_filters.o seqtbl.o replay.o options.o lighting.o screenshot.o menu.o midi.o opl3.o stb_vorbis.o
 BIN = ../prince
 ENGINE = ../runtime/prince-engine
 
@@ -16,17 +16,19 @@ CFLAGS += -std=c99 -O2
 LIBS := $(shell pkg-config --libs sdl2 SDL2_image)
 CFLAGS += $(shell pkg-config --cflags sdl2 SDL2_image)
 
+LAUNCHER_LIBS = -lcrypto
 ifeq ($(OS),Darwin)
+LAUNCHER_LIBS =
 CPPFLAGS += -D_THREAD_SAFE -DOSX
 endif
 
 all: $(BIN) $(ENGINE)
 
-seg008.o: mac_palace_palette.h
+seg008.o: mac_palace_palette.h sands_time_palette.h
 seg006.o: mac_sword_table.h
 
 clean:
-	$(RM) $(OBJ) launcher.o mac_asset_import.o mac_archive.o $(BIN) $(ENGINE)
+	$(RM) $(OBJ) launcher.o pack_install.o mac_asset_import.o mac_archive.o $(BIN) $(ENGINE)
 
 install:
 	./install.sh
@@ -38,8 +40,8 @@ $(ENGINE): $(OBJ)
 	mkdir -p ../runtime
 	$(CC) $(LDFLAGS) $(OBJ) -o $@ $(LIBS) -lm
 
-$(BIN): launcher.o mac_asset_import.o mac_archive.o
-	$(CC) $(LDFLAGS) launcher.o mac_asset_import.o mac_archive.o -o $@ $(LIBS) -lm
+$(BIN): launcher.o pack_install.o mac_asset_import.o mac_archive.o
+	$(CC) $(LDFLAGS) launcher.o pack_install.o mac_asset_import.o mac_archive.o -o $@ $(LIBS) $(LAUNCHER_LIBS) -lm
 
 %.o: %.c $(HFILES)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -c $<
@@ -48,3 +50,7 @@ $(BIN): launcher.o mac_asset_import.o mac_archive.o
 
 
 mac_archive.o: third_party/libxad/stuffit.inc third_party/libxad/compress.inc
+
+launcher.o: launcher_packs.inc pack_catalog.h pack_install.h
+pack_install.o: pack_install.h pack_downloads.inc
+pak.o: pack_catalog.h

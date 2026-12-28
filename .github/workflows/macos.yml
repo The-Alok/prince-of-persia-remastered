@@ -1,0 +1,55 @@
+name: macOS Apple Silicon
+on:
+  workflow_dispatch:
+  push:
+    branches: ['build/macos-*']
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          test "$(uname -m)" = arm64
+          brew install pkgconf sdl2 sdl2_image sdl3 dylibbundler
+      - name: Build app and disk image
+        run: bash tools/release/build_macos_dmg.sh
+      - name: Verify the mounted app and DOS Classic inventory
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/mounted"
+          mkdir "$mount"
+          hdiutil verify dist/*.dmg
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" dist/*.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Prince of Persia Remastered.app"
+          codesign --verify --deep "$app"
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          game="$app/Contents/Resources/game"
+          test "$(find "$mount" -type f \( -iname '*.pak' -o -iname '*.ppr' \))" = "$game/data/res_dos.pak"
+          cmp data/res_dos.pak "$game/data/res_dos.pak"
+          test -f "$game/doc/images/graphics-manager.png"
+          lipo "$game/prince" -verify_arch arm64
+          lipo "$game/runtime/prince-engine" -verify_arch arm64
+          cd "$game"
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./prince --version | grep -F "v$version"
+          cd "$GITHUB_WORKSPACE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: |
+            dist/*.dmg
+            dist/*.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -113,6 +113,8 @@ screenshots/
 # Macintosh game resources are generated privately from the player's disk.
 /data/res_mac_native*.pak
 /data/res_mac_color*.pak
+/data/res_sands_time.pak
+/tools/graphics/sands_time/redraw/*.png
 /tools/mac_reference/
 /tools/mac_native_renderer/manifest.csv
 /tools/mac_color_port/build_report.json
@@ -125,3 +127,15 @@ screenshots/
 *.[sS][iI][tT][xX]
 *.[iI][sS][oO]
 *_macgroup*.png
+
+/data/res_*.pak.disabled
+/*.ppr
+/.wrangler/
+/data/res_mac_prince.pak
+/data/res_snes.pak
+/data/res_snes_alt.pak
+/data/pack-manager.cfg
+/data/sands-source.cfg
+!/CREDITS.md
+!/README.upstream.md
+!/doc/BUILD.md

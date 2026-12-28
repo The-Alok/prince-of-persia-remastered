@@ -135,10 +135,13 @@ static void blit_image_scaled_for_renderer(SDL_Surface* image, const SDL_Rect* s
 	} else {
 		dest_rect.w = (src_rect ? src_rect->w : image->w) * SDLP_RENDER_SCALE;
 		dest_rect.h = (src_rect ? src_rect->h : image->h) * SDLP_RENDER_SCALE;
-		if (SDL_BlitScaled(image, src_rect, target, &dest_rect) != 0) {
-			/* SDL2's Windows blitter cannot scale some indexed-to-RGB
-			 * combinations. Convert this blit only, preserving its palette,
-			 * colour key and alpha; the source pack remains untouched. */
+		/* SDL2 compatibility builds can silently drop indexed sprites with
+		 * a colour key when scaling to RGB. Use the existing conversion for
+		 * these sprites as well as for explicit blitter failures. */
+		Uint32 key;
+		const bool keyed_indexed = SDL_ISPIXELFORMAT_INDEXED(image->format->format) &&
+		                           SDL_GetColorKey(image, &key) == 0;
+		if (keyed_indexed || SDL_BlitScaled(image, src_rect, target, &dest_rect) != 0) {
 			SDL_Surface* converted = SDL_ConvertSurfaceFormat(image, SDL_PIXELFORMAT_ARGB8888, 0);
 			dest_rect.x = logical_x * SDLP_RENDER_SCALE;
 			dest_rect.y = logical_y * SDLP_RENDER_SCALE;
@@ -297,7 +300,9 @@ void draw_native_image_physical_blit(image_type* image, int physical_x, int phys
 	for (int y = 0; y < black_mask->h; ++y) {
 		uint32_t* pixel = (uint32_t*)((byte*)black_mask->pixels + y * black_mask->pitch);
 		for (int x = 0; x < black_mask->w; ++x) {
-			pixel[x] = (pixel[x] & 0xFF000000) | rgb_black;
+			Uint32 underlay = sands_dungeon_backdrop_ready() ?
+				sands_dungeon_backdrop_pixel(physical_x + x, physical_y + y) : rgb_black;
+			pixel[x] = (pixel[x] & 0xFF000000) | underlay;
 		}
 	}
 	SDL_UnlockSurface(black_mask);

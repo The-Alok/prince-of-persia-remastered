@@ -20,9 +20,12 @@ The authors of this program may be contacted at https://forum.princed.org
 
 #include "common.h"
 #include "mac_palace_palette.h"
+#include "sands_time_palette.h"
+#include "pak.h"
 
 // data:27E0
 add_table_type ptr_add_table = add_backtable;
+static bool sands_background_pending;
 
 // data:259C
 const piece tile_table[31] = {
@@ -153,6 +156,9 @@ static int mac_add_back_or_fore_exact(int fore, short chtab_id, int id,
 }
 
 static int mac_add_back_exact(short chtab_id, int id, int dx, int dy, int blit) {
+	/* Rear arcades already contain their own continuous mosaic bands. */
+	if (sands_is_palace_scene() && chtab_id == id_chtab_6_environment &&
+	    (id == 0x54 || id == 0x7C || id == 0x7D || id == 0x91)) return 0;
 	return mac_add_back_or_fore_exact(0, chtab_id, id,
 		draw_xh * 8 + dx, draw_main_y + 1 + dy, blit, -1, -1, 0);
 }
@@ -160,6 +166,9 @@ static int mac_add_back_exact(short chtab_id, int id, int dx, int dy, int blit) 
 /* Like the legacy draw_tile_right()'s explicit add_backtable calls, room
  * decoration stays behind actors even during an airborne MID overlay. */
 static int mac_add_background_detail(short chtab_id, int id, int dx, int dy, int blit) {
+	/* Optional scenes have complete authored rear architecture. Native
+	 * black-room brick/window fragments would stamp unrelated details on it. */
+	if (sands_is_dungeon_scene() || sands_is_palace_scene()) return 0;
 	int saved_mid = mac_back_to_mid;
 	mac_back_to_mid = 0;
 	int result = mac_add_back_exact(chtab_id, id, dx, dy, blit);
@@ -217,7 +226,7 @@ static void mac_add_wall_fill(int fore, int dx, int bottom, int width, int heigh
 		item->use_physical = native_entry_fill;
 		item->physical_x = x; item->physical_y = y;
 		item->physical_w = width * 2; item->physical_h = height * 2;
-		item->fill_rgb = mac_palace_rgb[color];
+		item->fill_rgb = uses_sands_time() ? sands_time_palace_rgb[color] : mac_palace_rgb[color];
 		if (draw_mode) draw_mid(midtable_count);
 		++midtable_count;
 	} else {
@@ -228,7 +237,7 @@ static void mac_add_wall_fill(int fore, int dx, int bottom, int width, int heigh
 		item->use_physical = native_entry_fill;
 		item->physical_x = x; item->physical_y = y;
 		item->physical_w = width * 2; item->physical_h = height * 2;
-		item->fill_rgb = mac_palace_rgb[color];
+		item->fill_rgb = uses_sands_time() ? sands_time_palace_rgb[color] : mac_palace_rgb[color];
 		if (draw_mode) draw_back_fore(fore, *count);
 		++*count;
 	}
@@ -248,6 +257,11 @@ static void mac_draw_palace_wall(int fore) {
 		mac_add_wall_fill(1, 8, main_y, 24, 19, mac_palace_color(row, 2, col + 1));
 	}
 	mac_add_wall_fill(fore, 0, bottom_y, 32, 3, mac_palace_color(row, 3, col));
+	/* The optional pack's shared masonry already contains its mortar and
+	 * cracks. Native detail slices are separate designs and would stamp
+	 * rectangular lines over that continuous surface. Keep the native pass
+	 * unchanged for the original pack, including its private RNG. */
+	if (uses_sands_time()) return;
 	dword seed = drawn_room + row * 10 + col;
 	int bottom_id = 15 + mac_palace_random(&seed, 2);
 	if (fore) {
@@ -386,6 +400,7 @@ int mac_add_mid_anchor_exact(short chtab_id, int id,
 	item->physical_y = (short)(anchor_y * 2 - (has_origin ? oy : image->h));
 	item->use_physical = 1;
 	item->peel = peel;
+	item->render_dx = item->render_dy = 0;
 	item->clip.left = obj_clip_left;
 	item->clip.right = obj_clip_right;
 	item->clip.top = obj_clip_top;
@@ -538,7 +553,7 @@ static void mac_draw_left_other_overhang(void) {
 			}
 			break;
 		case tiles_20_wall:
-			if (mac_is_palace() && !(modifier_left & 0x80)) {
+			if (mac_is_palace() && !uses_sands_time() && !(modifier_left & 0x80)) {
 				/* The native palace wall uses the registered floor-top anchor.
 				 * Keeping the legacy DOS baseline here leaves the blue trim low
 				 * against the wall course, most visibly on lower room rows. */
@@ -876,6 +891,7 @@ void redraw_room() {
 	free_peels();
 	memset(table_counts, 0, sizeof(table_counts));
 	reset_obj_clip();
+	sands_background_pending = sands_is_dungeon_scene() || sands_is_palace_scene();
 	draw_room();
 	clear_tile_wipes();
 }
@@ -1802,7 +1818,8 @@ int add_foretable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int b
 }
 
 // seg008:113A
-int add_midtable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int blit, byte peel) {
+static int add_midtable_offset(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int blit, byte peel,
+                               short render_dx, short render_dy) {
 	if (id == 0) {
 		return 0;
 	}
@@ -1828,6 +1845,8 @@ int add_midtable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int bl
 	midtable_item->use_physical = 0;
 	midtable_item->physical_x = 0;
 	midtable_item->physical_y = 0;
+	midtable_item->render_dx = render_dx;
+	midtable_item->render_dy = render_dy;
 	midtable_item->peel = peel;
 	midtable_item->clip.left = obj_clip_left;
 	midtable_item->clip.right = obj_clip_right;
@@ -1838,6 +1857,10 @@ int add_midtable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int bl
 	}
 	++midtable_count;
 	return 1;
+}
+
+int add_midtable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int blit, byte peel) {
+	return add_midtable_offset(chtab_id,id,xh,xl,ybottom,blit,peel,0,0);
 }
 
 // seg008:1208
@@ -1875,6 +1898,29 @@ void add_wipetable(sbyte layer,short left,short bottom,sbyte height,short width,
 	++wipetable_count;
 }
 
+/* Authored masonry replaces flat wall fills only in the optional art pack.
+ * Absolute physical registration keeps adjacent fragments and partial redraws
+ * on the same texture. The existing fill entries retain their layer/clip. */
+static void sands_draw_wall_fill(int x, int y, int w, int h, Uint32 rgb) {
+	draw_native_rect_physical(x, y, w, h, rgb);
+	if (!uses_sands_time()) return;
+	image_type* texture = load_image_from_pak("SANDART", 1);
+	if (!texture) return;
+	SDL_Rect saved, rect = {x, y, w, h}, clip;
+	SDL_GetClipRect(current_target_surface, &saved);
+	if (SDL_IntersectRect(&saved, &rect, &clip)) {
+		SDL_SetClipRect(current_target_surface, &clip);
+		int first_x = x - ((x % texture->w + texture->w) % texture->w);
+		int first_y = y - (((y+2) % texture->h + texture->h) % texture->h);
+		for (int yy = first_y; yy < y + h; yy += texture->h)
+			for (int xx = first_x; xx < x + w; xx += texture->w)
+				draw_native_image_physical(texture, xx, yy);
+		SDL_SetClipRect(current_target_surface, &saved);
+	}
+	SDL_FreeSurface(texture);
+	if (sands_is_palace_scene()) sands_draw_palace_wall_accent(x,y,w,h);
+}
+
 // seg008:12BB
 void draw_table(int which_table) {
 	short count = table_counts[which_table];
@@ -1908,7 +1954,7 @@ void draw_back_fore(int which_table,int index) {
 		table_entry = &foretable[index];
 	}
 	if (table_entry->use_physical == native_entry_fill) {
-		draw_native_rect_physical(table_entry->physical_x, table_entry->physical_y,
+		sands_draw_wall_fill(table_entry->physical_x, table_entry->physical_y,
 		                          table_entry->physical_w, table_entry->physical_h, table_entry->fill_rgb);
 		return;
 	}
@@ -1941,7 +1987,19 @@ void draw_back_fore(int which_table,int index) {
 			}
 			SDL_SetClipRect(current_target_surface, &clip);
 		}
-		draw_native_image_physical_blit(image, table_entry->physical_x, table_entry->physical_y, table_entry->blit);
+		if (!(table_entry->chtab_id == id_chtab_1_flameswordpotion && table_entry->id < 9 &&
+		      sands_draw_dungeon_flame(image, 151+table_entry->id, table_entry->physical_x, table_entry->physical_y)) &&
+		    !(table_entry->chtab_id == id_chtab_6_environment &&
+		      sands_draw_dungeon_floor(image, 201 + table_entry->id, table_entry->physical_x,
+		                               table_entry->physical_y, table_entry->blit)) &&
+		    !(table_entry->chtab_id == id_chtab_7_environmentwall && table_entry->id >= 2 && table_entry->id < 10 &&
+		      sands_draw_dungeon_wall(image, table_entry->physical_x, table_entry->physical_y, table_entry->blit)))
+			draw_native_image_physical_blit(image, table_entry->physical_x, table_entry->physical_y, table_entry->blit);
+		if (which_table == 1 && table_entry->chtab_id == id_chtab_7_environmentwall &&
+		    (table_entry->id == 3 || table_entry->id == 5 || table_entry->id == 7 || table_entry->id == 9))
+			sands_draw_dungeon_frieze(table_entry->physical_x, table_entry->physical_y);
+		if (table_entry->chtab_id == id_chtab_7_environmentwall && table_entry->id < 2)
+			sands_draw_dungeon_side_frieze(image, table_entry->physical_x, table_entry->physical_y, table_entry->id == 1);
 		if (clip_native) SDL_SetClipRect(current_target_surface, &saved_clip);
 	} else {
 		draw_image(image, mask, table_entry->xh * 8 + table_entry->xl, table_entry->y, table_entry->blit);
@@ -2012,8 +2070,10 @@ static void mac_draw_climb_mask_edge(const midtable_type* item, image_type* mask
 	SDL_GetClipRect(current_target_surface, &saved_clip);
 	if (SDL_IntersectRect(&saved_clip, &edge, &edge_clip)) {
 		SDL_SetClipRect(current_target_surface, &edge_clip);
-		draw_native_image_physical_blit(base, item->physical_x + mx - bx,
-		                               item->physical_y + my - by, blitters_10h_transp);
+		if (!sands_draw_dungeon_floor(base, 241, item->physical_x + mx - bx,
+		                              item->physical_y + my - by, blitters_10h_transp))
+			draw_native_image_physical_blit(base, item->physical_x + mx - bx,
+			                               item->physical_y + my - by, blitters_10h_transp);
 		SDL_SetClipRect(current_target_surface, &saved_clip);
 	}
 }
@@ -2029,7 +2089,7 @@ void draw_mid(int index) {
 	word need_free_mask = 0;
 	midtable_type* midtable_entry = &midtable[index];
 	if (midtable_entry->use_physical == native_entry_fill) {
-		draw_native_rect_physical(midtable_entry->physical_x, midtable_entry->physical_y,
+		sands_draw_wall_fill(midtable_entry->physical_x, midtable_entry->physical_y,
 		                          midtable_entry->physical_w, midtable_entry->physical_h, midtable_entry->fill_rgb);
 		return;
 	}
@@ -2055,6 +2115,18 @@ void draw_mid(int index) {
 	const int native_actor = mac_native_actor_chtab((short)chtab_id) &&
 	                         is_native_resolution_image(image);
 	const int actor_anchor_y = ypos + logical_image_height(image) - 1;
+	/* Alternate body composites share the original anchor and include the
+	 * carried blade or authored stowing arm/blade. Their bounds participate in the
+	 * existing peel/clip/flip path, so no accessory trails or extra draw layer. */
+	image_type* sheathed_image = NULL;
+	if (native_actor && chtab_id == id_chtab_2_kid && sands_time_show_sheathed_sword()) {
+		sheathed_image = load_image_from_pak("KIDSHEATH", 401 + image_id);
+		if (sheathed_image) image = mask = sheathed_image;
+	} else if(native_actor && chtab_id==id_chtab_2_kid && Kid.sword==sword_0_sheathed &&
+	          sands_time_has_stow_pose(Kid.frame)) {
+		sheathed_image=load_image_from_pak("KIDSTOW",401+image_id);
+		if(sheathed_image) image=mask=sheathed_image;
+	}
 	short native_ox = 0, native_oy = 0;
 	const bool actor_has_origin = native_actor &&
 	                              get_native_image_origin(image, &native_ox, &native_oy);
@@ -2069,8 +2141,20 @@ void draw_mid(int index) {
 			const int bottom = (physical_y + image->h + 1) / 2;
 			add_peel(round_xpos_to_byte(left, 0), round_xpos_to_byte(right, 1), top, bottom - top);
 		}
-		draw_native_image_physical_blit(image, midtable_entry->physical_x, midtable_entry->physical_y, blit);
+		/* Hanging/airborne overlays can route the torch from BACK to MID.
+		 * Keep the same scene-specific flame and clearing matte on both
+		 * layers; the raw shared image has dungeon colours and a black matte. */
+		if (!(chtab_id == id_chtab_1_flameswordpotion && image_id < 9 &&
+		      sands_draw_dungeon_flame(image, 151 + image_id, midtable_entry->physical_x, midtable_entry->physical_y)) &&
+		    !(chtab_id == id_chtab_6_environment &&
+		      sands_draw_dungeon_floor(image, 201 + image_id, midtable_entry->physical_x, midtable_entry->physical_y, blit)))
+			if (!(chtab_id == id_chtab_7_environmentwall && image_id >= 2 && image_id < 10 &&
+			      sands_draw_dungeon_wall(image, midtable_entry->physical_x, midtable_entry->physical_y, blit)))
+				draw_native_image_physical_blit(image, midtable_entry->physical_x, midtable_entry->physical_y, blit);
+		if (chtab_id == id_chtab_7_environmentwall && image_id < 2)
+			sands_draw_dungeon_side_frieze(image, midtable_entry->physical_x, midtable_entry->physical_y, image_id == 1);
 		mac_draw_climb_mask_edge(midtable_entry, image);
+		if (sheathed_image) SDL_FreeSurface(sheathed_image);
 		return;
 	}
 
@@ -2105,8 +2189,8 @@ void draw_mid(int index) {
 		 * anchor would jump by the sprite width when the Prince turns around. */
 		int ox = native_ox;
 		if (blit_flip) ox = image->w - 1 - native_ox;
-		const int physical_x = actor_anchor_x * 2 - ox;
-		int physical_y = actor_anchor_y * 2 - native_oy;
+		const int physical_x = actor_anchor_x * 2 - ox + midtable_entry->render_dx;
+		int physical_y = actor_anchor_y * 2 - native_oy + midtable_entry->render_dy;
 		/* v11.15: The supplied KID553 Mac reference places this pose about
 		 * six native pixels above the current DOS-derived body anchor.
 		 * Align the post-row-change climb phase (141..144, KID552..555,
@@ -2148,6 +2232,7 @@ void draw_mid(int index) {
 	if (need_free_mask) {
 		free(mask);
 	}
+	if (sheathed_image) SDL_FreeSurface(sheathed_image);
 }
 
 // seg008:167B
@@ -2190,7 +2275,7 @@ void draw_wipe(int index) {
 	rect.right += ptr->width;
 	rect.bottom = rect.top = ptr->bottom;
 	rect.top -= ptr->height;
-	draw_rect(&rect, ptr->color);
+	if (ptr->color != color_0_black || !sands_draw_dungeon_backdrop(&rect)) draw_rect(&rect, ptr->color);
 	if (need_drects) {
 		add_drect(&rect);
 	}
@@ -2525,9 +2610,12 @@ void draw_tables() {
 	/* Native origins can extend beyond a tile. Gameplay stops above the HUD;
 	 * cutscenes use the full 320x200 logical / 640x400 physical screen. */
 	if (uses_mac_native_full()) set_clip_rect(is_cutscene ? &screen_rect : &rect_top);
+	sands_begin_dungeon_pass();
 	if (is_blind_mode) {
 		draw_rect(&rect_top, color_0_black);
 	}
+	if (sands_background_pending) sands_draw_dungeon_backdrop(&rect_top);
+	sands_background_pending = false;
 	restore_peels();
 	draw_wipes(0);
 	draw_table(0); // backtable
@@ -2538,6 +2626,8 @@ void draw_tables() {
 	draw_table(3); // midtable
 	draw_wipes(1);
 	draw_table(1); // foretable
+	sands_draw_dungeon_lower_bridge();
+	sands_end_dungeon_pass();
 	if (uses_mac_native_full()) reset_clip_rect();
 	current_target_surface = onscreen_surface_;
 	show_copyprot(1);
@@ -2821,7 +2911,8 @@ void draw_objtable_item(int index) {
 		case 2: // Guard
 		case 3: // sword
 		case 5: // hurt splash
-			add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_10h_transp, 1);
+			add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_10h_transp, 1,
+			                    objtable[index].render_dx,objtable[index].render_dy);
 		break;
 		case 1: // shadow
 		shadow:
@@ -2973,6 +3064,7 @@ void add_objtable(byte obj_type) {
 	entry_addr->chtab_id = obj_chtab;
 	entry_addr->id = obj_id;
 	entry_addr->direction = obj_direction;
+	entry_addr->render_dx = entry_addr->render_dy = 0;
 	mark_obj_tile_redraw(index);
 }
 

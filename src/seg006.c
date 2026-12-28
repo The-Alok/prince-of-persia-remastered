@@ -20,6 +20,7 @@ The authors of this program may be contacted at https://forum.princed.org
 
 #include "common.h"
 #include "mac_sword_table.h"
+#include "pak.h"
 
 #define SEQTBL_BASE 0x196E
 #define SEQTBL_0 (seqtbl - SEQTBL_BASE)
@@ -2118,13 +2119,51 @@ const sword_table_type sword_tbl[] = {
 {   8,   8, -37},
 };
 
+/* Presentation only. Ownership remains the game's actual pickup/start state.
+ * Suppress the waist accessory while the sequence already draws a weapon. */
+bool sands_time_show_sheathed_sword(void) {
+	return uses_sands_time() && !is_cutscene && have_sword &&
+	       Kid.sword == sword_0_sheathed && Kid.frame < COUNT(frame_table_kid) &&
+	       !(Kid.frame >= frame_229_found_sword && Kid.frame <= 240) && Kid.frame != 133;
+}
+
+/* Optional authored arm/blade composites, keyed by the existing body pose.
+ * No sequence clocks, actor coordinates or gameplay sword state change. */
+bool sands_time_has_stow_pose(int frame) {
+	if(!uses_sands_time() || is_cutscene || !have_sword ||
+	   !((frame>=236 && frame<=240) || frame==133)) return false;
+	int size=0;void* data=load_data_from_pak("KIDSTOW",401+frame_table_kid[frame].image,"org",&size);
+	int present=data && size==4;free(data);return present;
+}
+
+static int sands_sword_grip(short* dx,short* dy,short* fallback) {
+	if(!uses_sands_time()) return 0;
+	const char* folder="KID";
+	int rid=401+cur_frame.image;
+	if((cur_frame.sword>>6)==3) {
+		const char* folders[]={"GUARD","FAT","SKEL","VIZIER","SHADOW"};
+		int kind=custom->tbl_guard_type[current_level];
+		if(kind<0 || kind>=COUNT(folders)) return 0;
+		folder=folders[kind];rid=751+cur_frame.image;
+	}
+	int size=0; byte* data=load_data_from_pak(folder,rid,"sgr",&size);
+	if(!data || size!=6) { free(data);return 0; }
+	*dx=(short)(data[0]|data[1]<<8);*dy=(short)(data[2]|data[3]<<8);
+	*fallback=(short)(data[4]|data[5]<<8);free(data);return 1;
+}
+
 // seg006:1798
 void add_sword_to_objtable() {
 	short frame = Char.frame;
+	if(Char.charid==charid_0_kid && Char.sword==sword_0_sheathed && sands_time_has_stow_pose(frame)) return;
+	short grip_dx=0,grip_dy=0,fallback=0;
+	int grip=sands_sword_grip(&grip_dx,&grip_dy,&fallback);
+	int extra_pose=grip && fallback && Char.charid==charid_0_kid && have_sword;
 	if (!((frame >= frame_229_found_sword && frame < 238) ||
 	      Char.sword != sword_0_sheathed ||
-	      (Char.charid == charid_2_guard && Char.alive < 0))) return;
+	      (Char.charid == charid_2_guard && Char.alive < 0) || extra_pose)) return;
 	short sword_frame = cur_frame.sword & 0x3F;
+	if(extra_pose && !sword_frame) sword_frame=fallback;
 	if (!sword_frame || sword_frame >= COUNT(sword_tbl)) return;
 	const int native = uses_mac_native_full();
 	const sword_table_type* attachment = &(native ? mac_sword_tbl : sword_tbl)[sword_frame];
@@ -2147,6 +2186,11 @@ void add_sword_to_objtable() {
 		       actor_x, attachment->x, attachment->y, obj_x, obj_y);
 	}
 	add_objtable(3);
+	if(grip && objtable_count>0 && objtable_count<=50) {
+		objtable_type* weapon=&objtable[objtable_count-1];
+		weapon->render_dx=Char.direction==dir_0_right ? -grip_dx : grip_dx;
+		weapon->render_dy=grip_dy;
+	}
 }
 
 // seg006:1827

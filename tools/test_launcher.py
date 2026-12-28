@@ -3,7 +3,7 @@
 
 Optional --disk exercises extraction from a privately supplied Macintosh image.
 Captures are actual launcher framebuffer PNGs, not mockups. Requires Linux,
-a C compiler, pkg-config, SDL2 and SDL2_image development libraries.
+a C compiler, pkg-config, SDL2, SDL2_image and OpenSSL development libraries.
 """
 import argparse
 import hashlib
@@ -35,9 +35,11 @@ void __wrap_SDL_RenderPresent(SDL_Renderer*r) {
  int w,h;SDL_GetRendererOutputSize(r,&w,&h);
  SDL_Surface*s=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_RGBA32);
  if(s&&SDL_RenderReadPixels(r,NULL,s->format->format,s->pixels,s->pitch)==0){
-  Uint32 pixel;memcpy(&pixel,(char*)s->pixels+(208*h/560)*s->pitch+(49*w/800)*4,4);
-  Uint8 red,green,blue,alpha;SDL_GetRGBA(pixel,s->format,&red,&green,&blue,&alpha);
-  ready=red==80&&green==218&&blue==151;
+  int lw,lh;SDL_RenderGetLogicalSize(r,&lw,&lh);
+  ready=lw==960 && lh==760;
+  if(ready && frames==5)capture(s,"scene");
+  if(ready && frames==14)capture(s,"after");
+  if(ready && frames==23)capture(s,"activated");
   if(frames==1)capture(s,"initial");
   if(stage==1&&frames==3&&getenv("UI_TEST_MODE")&&!strcmp(getenv("UI_TEST_MODE"),"browse"))capture(s,"browse");
   if(ready&&!saved){capture(s,"ready");saved=1;}
@@ -50,6 +52,44 @@ static int click(SDL_Event*e,int x,int y){memset(e,0,sizeof(*e));e->type=SDL_MOU
 static int key(SDL_Event*e,SDL_Keycode k,int mod){memset(e,0,sizeof(*e));e->type=SDL_KEYDOWN;e->key.keysym.sym=k;e->key.keysym.mod=mod;return 1;}
 int __wrap_SDL_PollEvent(SDL_Event*e) {
  const char *mode=getenv("UI_TEST_MODE"),*path=getenv("UI_TEST_DISK");
+ if(mode && !strncmp(mode,"pack-",5)) {
+  if(!strncmp(mode,"pack-fetch-",11)) {
+   static int appeared;
+   const char *target=getenv("UI_EXPECT_PACK");
+   if(frames>=2 && stage==0){stage++;return click(e,840,40);}
+   if(frames>=5 && stage==1){stage++;return click(e,110,165+66*atoi(getenv("UI_PACK_ROW")));}
+   if(frames>=9 && stage==2){stage++;return click(e,806,660);}
+   if(stage==3 && !appeared){FILE *f=fopen(target,"rb");if(f){fclose(f);appeared=frames;}}
+   if(appeared && frames>=appeared+5 && stage==3){stage++;return key(e,SDLK_RETURN,0);}
+   if(appeared && frames>=appeared+9 && stage==4){stage++;return key(e,SDLK_RETURN,0);}
+   return __real_SDL_PollEvent(e);
+  }
+  if(!strcmp(mode,"pack-browse")){
+   if(frames>=2 && stage==0){stage++;return click(e,840,40);}
+   if(frames>=4 && stage==1){stage++;return key(e,SDLK_LEFT,0);}
+   if(frames>=8 && stage==2){stage++;return click(e,110,225);}
+   if(frames>=12 && stage==3){stage++;return click(e,800,660);}
+   if(frames>=15 && stage==4){stage++;return key(e,SDLK_RETURN,0);}
+   return __real_SDL_PollEvent(e);
+  }
+  if(frames>=3 && !stage) {stage++;return click(e,490,600);}
+  if(frames>=6 && stage==1){stage++;return click(e,562,600);}
+  if(frames>=8 && stage==2){stage++;if(strcmp(mode,"pack-remove"))return click(e,806,660);}
+  if(!strcmp(mode,"pack-install") || !strcmp(mode,"pack-restore")) {
+   if(frames>=18 && stage==3){stage++;return key(e,SDLK_RETURN,0);}
+   if(frames>=24 && stage==4){stage++;return click(e,50,730);}
+   if(frames>=26 && stage==5){stage++;return click(e,800,660);}
+  }
+  if(!strcmp(mode,"pack-remove")) {
+   if(frames>=12 && stage==3){stage++;return click(e,130,160);}
+   if(frames>=14 && stage==4){stage++;return click(e,800,660);}
+   if(frames>=16 && stage==5){stage++;return click(e,100,490);}
+   if(frames>=18 && stage==6){stage++;return click(e,640,660);}
+   if(frames>=20 && stage==7){stage++;return click(e,800,660);}
+  }
+  if(frames>28 && !quit_sent){quit_sent=1;memset(e,0,sizeof(*e));e->type=SDL_QUIT;return 1;}
+  return __real_SDL_PollEvent(e);
+ }
  if(mode&&!strcmp(mode,"browse")){
   if(stage==0&&frames>=2){stage=1;return click(e,100,330);}
   if(stage==1&&frames>=4){stage=2;return key(e,SDLK_a,KMOD_CTRL);}
@@ -58,7 +98,7 @@ int __wrap_SDL_PollEvent(SDL_Event*e) {
  if(mode&&(!strcmp(mode,"other")||!strcmp(mode,"other-small"))){
   if(stage==0&&frames>=2){stage=1;return click(e,650,500);} /* Disabled Play must do nothing. */
   if(stage==1&&frames>=5){stage=2;return click(e,100,500);}
- }else if(ready&&frames>=8&&stage!=20){stage=20;return click(e,650,500);}
+ }else if(ready&&frames>=8&&stage!=20){stage=20;return click(e,710,665);}
  if(!quit_sent&&((mode&&!strcmp(mode,"error")&&frames>=12)||frames>400)){quit_sent=1;memset(e,0,sizeof(*e));e->type=SDL_QUIT;return 1;}
  return __real_SDL_PollEvent(e);
 }
@@ -83,7 +123,11 @@ def main():
     parser.add_argument('--disk', type=Path)
     parser.add_argument('--archive', type=Path, action='append', default=[])
     parser.add_argument('--output', type=Path, default=ROOT/'screenshots/launcher-v1.0.1')
+    parser.add_argument('--addon', type=Path, help='Exercise the installed manager using a private local .ppr file and Mac pack')
+    parser.add_argument('--live-packs', action='store_true', help='Test all five real Cloudflare downloads with clean DOS installations')
+    parser.add_argument('--local-packs', type=Path, help='Test offline installation from a staged Pages directory')
     args = parser.parse_args()
+    (ROOT/'.build').mkdir(exist_ok=True)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     flags = shlex.split(subprocess.check_output(['pkg-config', '--cflags', '--libs', 'sdl2', 'SDL2_image'], text=True))
@@ -94,7 +138,7 @@ def main():
         (work/'import.c').write_text(IMPORT)
         compiler = ['/usr/bin/gcc', '-D_GNU_SOURCE=1', '-std=c99', '-O1', '-g', '-Wall', '-Wextra', '-I'+str(ROOT/'src')]
         subprocess.run([*compiler, '-Dmain=launcher_entry', '-c', str(ROOT/'src/launcher.c'), '-o', str(work/'launcher.o'), *flags], check=True)
-        subprocess.run([*compiler, str(work/'harness.c'), str(work/'launcher.o'), str(ROOT/'src/mac_asset_import.c'), str(ROOT/'src/mac_archive.c'), '-Wl,--wrap=SDL_RenderPresent', '-Wl,--wrap=SDL_PollEvent', '-Wl,--wrap=SDL_CreateWindow', '-o', str(work/'ui'), *flags], check=True)
+        subprocess.run([*compiler, str(work/'harness.c'), str(work/'launcher.o'), str(ROOT/'src/pack_install.c'), '-lcrypto', str(ROOT/'src/mac_asset_import.c'), str(ROOT/'src/mac_archive.c'), '-Wl,--wrap=SDL_RenderPresent', '-Wl,--wrap=SDL_PollEvent', '-Wl,--wrap=SDL_CreateWindow', '-o', str(work/'ui'), *flags], check=True)
         subprocess.run([*compiler, str(work/'engine.c'), '-o', str(work/'engine')], check=True)
         subprocess.run([*compiler, str(work/'import.c'), str(ROOT/'src/mac_asset_import.c'), str(ROOT/'src/mac_archive.c'), '-o', str(work/'importer'), *flags], check=True)
         total = 0
@@ -103,13 +147,14 @@ def main():
             folder = work/name
             (folder/'data').mkdir(parents=True)
             (folder/'runtime').mkdir()
+            shutil.copytree(ROOT/'doc/images', folder/'doc/images')
             shutil.copy2(work/'ui', folder/'prince')
             shutil.copy2(work/'engine', folder/'runtime/prince-engine')
             return folder
 
-        def run(folder, mode, disk=None, expect_game=True):
+        def run(folder, mode, disk=None, expect_game=True, pack_id=None, row=0):
             nonlocal total
-            captures = output/folder.name
+            captures = output/(mode if mode.startswith('pack-') else folder.name)
             captures.mkdir(exist_ok=True)
             result = folder/'result.txt'
             window_marker = captures/'window-opened.txt'
@@ -117,16 +162,19 @@ def main():
             env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER='software',
                        UI_TEST_MODE=mode, UI_TEST_DISK=str(disk or ''), UI_CAPTURE_DIR=str(captures),
                        UI_TEST_RESULT=str(result), PATH='/no-interpreter-needed', HOME=str(work))
-            subprocess.run([str(folder/'prince')], cwd=work, env=env, check=True, timeout=20)
+            if pack_id:
+                env.update(UI_EXPECT_PACK=str(folder/f'data/res_{pack_id}.pak'), UI_PACK_ROW=str(row))
+            result.unlink(missing_ok=True)
+            cli = ['--packs'] if mode.startswith('pack-') and mode != 'pack-browse' and not pack_id else []
+            subprocess.run([str(folder/'prince'), *cli], cwd=work, env=env, check=True, timeout=60 if pack_id else 20)
             assert result.exists() == expect_game
             if expect_game:
                 text = result.read_text()
                 assert f'cwd={folder}' in text and f'arg0={folder}/prince' in text
-                if mode == 'cached':
-                    assert 'arg1=' not in text and not window_marker.exists()
-                else:
-                    assert f'arg1=graphics={"dos" if mode.startswith("other") else "mac_native_full"}' in text
-                    assert window_marker.exists()
+                expected_id = pack_id or ('dos' if mode.startswith('other') or mode == 'pack-browse' else
+                               'sands_time' if mode in ('pack-install','pack-restore','skip') else 'mac_native_full')
+                assert f'arg1=graphics={expected_id}' in text, text
+                assert window_marker.exists()
             total += 1
 
         missing = game('missing-image')
@@ -190,6 +238,66 @@ def main():
             if args.disk:
                 assert pack.read_bytes() == expected
             run(folder, 'cached')
+        if args.live_packs or args.local_packs:
+            for row, (pack_id, name) in enumerate([('sands_time','sands-time'),('mac_native_full','mac-native'),
+                                                   ('mac_prince','snes-1'),('snes_alt','snes-2'),('snes','snes-3')]):
+                for method in (['offline'] if args.local_packs else []) + (['cloud'] if args.live_packs else []):
+                    mode = f'pack-fetch-{method}-{name}'
+                    folder = game(mode)
+                    dos = folder/'data/res_dos.pak'
+                    shutil.copy2(ROOT/'data/res_dos.pak', dos)
+                    if method == 'offline':
+                        patch, = args.local_packs.glob(f'*/{name}.ppr')
+                        shutil.copy2(patch, folder/patch.name)
+                    run(folder, mode, pack_id=pack_id, row=row)
+                    pack = folder/f'data/res_{pack_id}.pak'
+                    data = pack.read_bytes()
+                    reference = ROOT/'data'/pack.name
+                    if reference.exists():
+                        assert data == reference.read_bytes()
+                    else:
+                        # A new DOS-only checkout has no reference artwork.
+                        catalog = (ROOT/'src/pack_downloads.inc').read_text()
+                        entry = catalog.split('{"' + pack_id + '",', 1)[1].split('}', 1)[0]
+                        assert entry.rstrip().endswith('"' + hashlib.sha256(data).hexdigest() + '"')
+                    assert dos.read_bytes() == (ROOT/'data/res_dos.pak').read_bytes()
+                    assert set((folder/'data').glob('*.pak')) == {dos, pack}
+                    assert (folder/'data/pack-manager.cfg').read_text() == f'{pack_id} 0\n'
+                    print(f'PASS {method} {name}', flush=True)
+        if args.addon:
+            folder = game('manager')
+            for f in (ROOT/'data').glob('res_*.pak'):
+                if f.name != 'res_sands_time.pak':
+                    shutil.copy2(f, folder/'data'/f.name)
+            sands = folder/'data/res_sands_time.pak'
+            disabled = sands.with_suffix('.pak.disabled')
+            full = (ROOT/'data/res_sands_time.pak').read_bytes()
+            base = folder/'data/res_mac_native_full.pak'
+            original = base.read_bytes()
+            patch = folder/'sands-time.ppr'
+            # Keep the offline test independent of public download availability.
+            source = folder/'data/sands-source.cfg'
+            source.write_text('')
+            run(folder, 'pack-missing', expect_game=False)
+            source.unlink()
+            assert not sands.exists()
+            content = args.addon.read_bytes()
+            patch.write_bytes(content[:-1]+bytes([content[-1]^1]))
+            run(folder, 'pack-invalid', expect_game=False)
+            assert not sands.exists()
+            patch.write_bytes(content)
+            run(folder, 'pack-install')
+            assert sands.read_bytes() == full and base.read_bytes() == original
+            assert (folder/'data/pack-manager.cfg').read_text() == 'sands_time 1\n'
+            run(folder, 'skip')
+            run(folder, 'pack-remove', expect_game=False)
+            assert not sands.exists() and disabled.read_bytes() == full
+            run(folder, 'pack-restore')
+            assert sands.read_bytes() == full and not disabled.exists()
+            (folder/'data/pack-manager.cfg').write_text('mac_native_full 0\n')
+            run(folder,'pack-browse')
+            assert (folder/'data/pack-manager.cfg').read_text() == 'dos 0\n'
+            assert base.read_bytes() == original and not list((folder/'data').glob('*.tmp'))
         print(f'PASS: {total} launcher/import scenarios; actual UI captures: {output}')
 
 

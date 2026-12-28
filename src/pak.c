@@ -1,4 +1,5 @@
 #include "pak.h"
+#include "pack_catalog.h"
 
 #pragma pack(push, 1)
 typedef struct {
@@ -34,7 +35,12 @@ static bool paks_scanned = false;
 extern byte* level_var_palettes;
 
 bool uses_mac_native_full(void) {
-	return strcasecmp(graphics_pack_name, "mac_native_full") == 0;
+	/* Native-derived packs share the compositor, origins and sword tables. */
+	return strcasecmp(graphics_pack_name, "mac_native_full") == 0 || uses_sands_time();
+}
+
+bool uses_sands_time(void) {
+	return strcasecmp(graphics_pack_name, "sands_time") == 0;
 }
 
 void scan_available_paks(void) {
@@ -42,18 +48,6 @@ void scan_available_paks(void) {
 	paks_scanned = true;
 
 	num_available_paks = 0;
-
-	static const struct {
-		const char* id;
-		const char* filename;
-		const char* name;
-	} candidate_paks[] = {
-		{"mac_native_full", "res_mac_native_full.pak", "Mac Native FULL v" REMASTERED_VERSION},
-		{"dos",      "res_dos.pak",      "DOS"},
-		{"mac_prince", "res_mac_prince.pak", "SNES 1"},
-		{"snes_alt", "res_snes_alt.pak", "SNES 2"},
-		{"snes",     "res_snes.pak",     "SNES 3"},
-	};
 
 	for (size_t i = 0; i < sizeof(candidate_paks) / sizeof(candidate_paks[0]); ++i) {
 		char rel_path[POP_MAX_PATH];
@@ -77,7 +71,7 @@ void scan_available_paks(void) {
 		if (file_exists(def_path)) {
 			strncpy(available_paks[0].id, "dos", sizeof(available_paks[0].id) - 1);
 			strncpy(available_paks[0].filename, "res_dos.pak", sizeof(available_paks[0].filename) - 1);
-			strncpy(available_paks[0].name, "DOS", sizeof(available_paks[0].name) - 1);
+			strncpy(available_paks[0].name, "DOS Classic", sizeof(available_paks[0].name) - 1);
 			num_available_paks = 1;
 		}
 	}
@@ -219,6 +213,20 @@ void reload_current_level_graphics(void) {
 	current_target_surface = saved_target;
 }
 
+/* Only ordinary launcher sessions have this marker. A direct engine run,
+ * command-line preview or regression must not change the launcher selection. */
+static void remember_launcher_selection(void) {
+    const char *mode = SDL_getenv("PPR_LAUNCHER_SESSION");
+    if (!mode || (strcmp(mode, "skip") && strcmp(mode, "show"))) return;
+    char line[64];
+    int n = SDL_snprintf(line, sizeof(line), "%s %d\n", graphics_pack_name, !strcmp(mode, "skip"));
+    SDL_RWops *file = SDL_RWFromFile("data/pack-manager.cfg", "wb");
+    if (file) {
+        SDL_RWwrite(file, line, 1, n);
+        SDL_RWclose(file);
+    }
+}
+
 bool switch_graphics_pack(byte new_index) {
 	if (!pak_initialized) init_pak();
 	if (new_index >= num_available_paks) return false;
@@ -235,6 +243,7 @@ bool switch_graphics_pack(byte new_index) {
 	snprintf_check(graphics_pack_name, sizeof(graphics_pack_name), "%s", available_paks[new_index].id);
 
 	reload_current_level_graphics();
+	remember_launcher_selection();
 	return true;
 }
 

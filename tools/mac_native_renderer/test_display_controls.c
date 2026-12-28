@@ -28,6 +28,29 @@ void __wrap_SDL_RenderPresent(SDL_Renderer *renderer) {
 }
 static Uint32 pixel(SDL_Surface *s,int x,int y) {Uint32 p=0;memcpy(&p,(byte*)s->pixels+y*s->pitch+x*3,3);return p;}
 static uint32_t hash(SDL_Surface *s){uint32_t h=2166136261u;for(int y=0;y<s->h;y++)for(int x=0;x<s->w*3;x++){h^=((byte*)s->pixels)[y*s->pitch+x];h*=16777619u;}return h;}
+/* DOS and SNES use transparent indexed sprites. SDL can report success
+ * without drawing their opaque pixels, even when the room itself looks full. */
+static void check_indexed_sprite(void) {
+    SDL_Surface *sprite=SDL_CreateRGBSurfaceWithFormat(0,2,1,8,SDL_PIXELFORMAT_INDEX8);
+    SDL_Surface *target=SDL_CreateRGBSurfaceWithFormat(0,4,2,24,SDL_PIXELFORMAT_RGB24);
+    SDL_Color colors[]={{0,0,0,255},{241,109,38,255}};
+    assert(sprite && target && SDL_SetPaletteColors(sprite->format->palette,colors,0,2)==0);
+    ((byte*)sprite->pixels)[0]=0;
+    ((byte*)sprite->pixels)[1]=1;
+    Uint32 background=SDL_MapRGB(target->format,20,32,43);
+    Uint32 foreground=SDL_MapRGB(target->format,241,109,38);
+    assert(SDL_FillRect(target,NULL,background)==0);
+    SDL_Surface *saved=current_target_surface;
+    current_target_surface=target;
+    method_6_blit_img_to_scr(sprite,0,0,blitters_10h_transp);
+    current_target_surface=saved;
+    for(int y=0;y<2;y++)for(int x=0;x<4;x++) {
+        assert(pixel(target,x,y)==(x<2?background:foreground));
+        checks++;
+    }
+    SDL_FreeSurface(sprite);
+    SDL_FreeSurface(target);
+}
 static void scale3x_oracle(void) {
     SDL_Surface *s=SDL_CreateRGBSurfaceWithFormat(0,3,3,24,SDL_PIXELFORMAT_RGB24);
     SDL_Surface *d=SDL_CreateRGBSurfaceWithFormat(0,9,9,24,SDL_PIXELFORMAT_RGB24);assert(s&&d);
@@ -74,7 +97,7 @@ void __wrap_draw_tables(void) {
     if(tested||is_cutscene||current_level!=1||drawn_room<1||!chtab_addrs[id_chtab_2_kid])return;
     /* The first draw hook can occur inside the initial blind/clear pass.
      * Finish a normal room composition before testing player shortcuts. */
-    tested=1;is_blind_mode=0;scale3x_oracle();
+    tested=1;is_blind_mode=0;check_indexed_sprite();scale3x_oracle();
     /* Recompose at a stable boundary; the wrapper cannot run a second time. */
     redraw_screen(0);copy_screen_rect(&rect_top);
     byte original=graphics_pack_index;
@@ -116,6 +139,14 @@ void __wrap_draw_tables(void) {
         State before=snapshot();apply_visual_shortcuts();assert_state(&before);
         assert(graphics_pack_index==(previous+1)%num_available_paks);checks++;
         apply_visual_shortcuts();assert(graphics_pack_index==(previous+1)%num_available_paks);checks++;
+        if (getenv("PPR_LAUNCHER_SESSION")) {
+            FILE *pref=fopen("data/pack-manager.cfg","r");
+            char selected[32]; int skip=0;
+            assert(pref && fscanf(pref,"%31s %d",selected,&skip)==2);
+            fclose(pref);
+            assert(!strcmp(selected,available_paks[graphics_pack_index].id) && skip==1);
+            checks++;
+        }
         event(SDL_KEYUP,SDL_SCANCODE_F8,0);
     }
     is_paused=0;is_menu_shown=0;last_key_scancode=last_any_key_scancode=0;

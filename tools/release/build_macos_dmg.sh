@@ -32,18 +32,21 @@ CONTENTS="$APP/Contents"
 GAME="$CONTENTS/Resources/game"
 FRAMEWORKS="$GAME/Frameworks"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources" "$GAME/runtime" "$GAME/data" "$GAME/mods" "$GAME/replays" "$FRAMEWORKS"
+mkdir -p "$GAME/doc/images"
+cp doc/images/{gameplay-level1-mac,gameplay-mac,dos-dungeon,dos-palace,crimson-dungeon,crimson-palace,emerald-dungeon,emerald-palace,midnight-dungeon,midnight-palace,sands-dungeon,sands-palace,sands-hall,graphics-manager,welcome,launcher-type}.png doc/images/launcher-type.LICENSE "$GAME/doc/images/"
 cp prince "$GAME/prince"
 cp runtime/prince-engine "$GAME/runtime/prince-engine"
 cp SDLPoP.ini "$GAME/SDLPoP.ini"
-cp README.md COPYING CREDITS.md "$GAME/"
+cp README.md README.upstream.md COPYING "$GAME/"
+cp doc/BUILD.md "$GAME/doc/"
+if [[ -f CREDITS.md ]]; then cp CREDITS.md "$GAME/"; fi
 mkdir -p "$GAME/licenses/libxad"
 cp src/third_party/libxad/COPYING.LIB src/third_party/libxad/PROVENANCE "$GAME/licenses/libxad/"
 cp mods/mods.txt "$GAME/mods/"
 cp replays/replays.txt "$GAME/replays/"
 cp src/icon.icns "$CONTENTS/Resources/icon.icns"
 
-# Copy only the checked-in DOS/SNES inventory. Macintosh packs and disk images
-# are intentionally absent; the launcher imports graphics from the user's copy.
+# Copy the checked DOS inventory. The launcher installs optional graphics at runtime.
 python3 - "$ROOT" "$GAME/data" <<'PY'
 import hashlib, pathlib, sys
 root, target = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -53,6 +56,8 @@ for line in (root/'tools/release/bundled_data.sha256').read_text().splitlines():
     source = root/relative
     if not source.resolve().is_relative_to((root/'data').resolve()):
         raise SystemExit(f'Invalid bundled-data path: {relative}')
+    if source.suffix.lower() in ('.pak', '.ppr') and relative != 'data/res_dos.pak':
+        raise SystemExit(f'Optional graphics pack in release inventory: {relative}')
     if source.name.startswith(('res_mac_native', 'res_mac_color')) or '_macgroup' in source.name:
         raise SystemExit(f'Refusing Macintosh graphics asset: {relative}')
     if hashlib.sha256(source.read_bytes()).hexdigest() != expected:
@@ -60,6 +65,8 @@ for line in (root/'tools/release/bundled_data.sha256').read_text().splitlines():
     destination = target/relative.removeprefix('data/')
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(source.read_bytes())
+if not (target/'res_dos.pak').is_file():
+    raise SystemExit('DOS Classic graphics pack missing from release')
 PY
 
 cat > "$CONTENTS/MacOS/PrinceRemastered" <<'LAUNCH'
@@ -72,6 +79,7 @@ rsync -a --ignore-existing "$SRC/" "$DST/"
 rsync -a "$SRC/prince" "$DST/prince"
 rsync -a "$SRC/runtime/" "$DST/runtime/"
 rsync -a "$SRC/Frameworks/" "$DST/Frameworks/"
+rsync -a "$SRC/doc/" "$DST/doc/"
 rsync -a "$SRC/data/" "$DST/data/"
 cd "$DST"
 exec ./prince
@@ -134,10 +142,10 @@ cat > "$STAGE/Read Me.txt" <<'README'
 Prince of Persia Remastered for Apple Silicon
 
 1. Drag “Prince of Persia Remastered.app” into Applications.
-2. Open it. On first launch, choose Browse for image and select your own
-   Macintosh Prince of Persia game disk/archive (HFS, DSK, DC42, HQX, SIT or ISO).
-   No disk image or Macintosh graphics pack is included in this download.
-3. The game prepares the graphics locally and remembers the selected image.
+2. Open the app to play with DOS Classic.
+3. Open Graphics Packs, choose a pack and select Download & install.
+   Choose Use this pack, then Play game. For offline Mac disk import,
+   open Macintosh Classic setup in Graphics Packs.
 
 This build is not notarized. If macOS blocks it, control-click the app in
 Applications, choose Open, and confirm the prompt.
@@ -145,8 +153,8 @@ README
 plutil -lint "$CONTENTS/Info.plist"
 
 # Verify the payload does not accidentally contain private Mac imports or disks.
-if find "$APP" -type f \( -iname '*.dsk' -o -iname '*.hfs' -o -iname '*.dc42' -o -iname '*.iso' -o -iname '*.hqx' -o -iname '*.sit' -o -iname 'res_mac_native*.pak' -o -iname 'res_mac_color*.pak' \) | grep .; then
-    echo "Refusing to package a Macintosh disk or imported graphics pack." >&2
+if find "$APP" -type f \( -iname '*.dsk' -o -iname '*.hfs' -o -iname '*.dc42' -o -iname '*.iso' -o -iname '*.hqx' -o -iname '*.sit' -o -iname '*.ppr' -o \( -iname '*.pak' ! -name 'res_dos.pak' \) \) | grep .; then
+    echo "Refusing to package a disk or optional graphics pack." >&2
     exit 1
 fi
 hdiutil create -volname "Prince of Persia Remastered" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
