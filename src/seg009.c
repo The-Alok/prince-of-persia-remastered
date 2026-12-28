@@ -259,57 +259,72 @@ static void draw_native_xor(image_type* image, int physical_x, int physical_y) {
 	}
 }
 
-/* v11.5: Exact Macintosh components are submitted in physical 640x400
- * coordinates. The old physical path always alpha-blitted the source image,
- * ignoring the requested SDLPoP blitter. That is correct for ordinary native
- * art but wrong for compositor masks such as blitters_9_black: the supposed
- * mask became a second colored floor wedge. Preserve physical placement while
- * honoring the one mask operation currently required by the native compositor. */
+/* CODE 2:$1A62 builds the shadow lookup for CLUT 2000 entries 90..102.
+ * CODE 4:$4840 substitutes it for just one actor draw. PAKs compact each
+ * frame's palette independently, so match the original RGB values. */
+static Uint32 mac_shadow_rgb(Uint32 rgb) {
+	switch (rgb) {
+		case 0xA66319: return 0x999999; /* 90 -> 5 */
+		case 0xFFA342: return 0xCCCCCC;
+		case 0xFFCF6B: return 0xFAFAFA;
+		case 0x000087: return 0x100060; /* 93 -> 23 */
+		case 0x265EFF: return 0x003080;
+		case 0x6EB8FF: return 0x106090;
+		case 0xBD0004: return 0x800000; /* 96 -> 16 */
+		case 0xFF1000: return 0xB00000;
+		case 0x787D7D: return 0x333333; /* 98 -> 3 */
+		case 0xBDC2CA: return 0x666666;
+		case 0xF8F8F8: return 0x999999;
+		case 0xDC4A00: return 0x703010; /* 101 -> 18 */
+		case 0xFF8B46: return 0x905010;
+		default: return rgb;
+	}
+}
+
 void draw_native_image_physical_blit(image_type* image, int physical_x, int physical_y, int blit) {
 	if (image == NULL) return;
 	if (blit == blitters_3_xor) {
 		draw_native_xor(image, physical_x, physical_y);
 		return;
 	}
-	if (blit != blitters_9_black) {
+	if (blit != blitters_9_black && blit != blitters_mac_shadow) {
 		draw_native_image_physical(image, physical_x, physical_y);
 		return;
 	}
 
-	/* Build an alpha-preserving monochrome copy. This mirrors
-	 * method_3_blit_mono(..., blitters_9_black, 0), but keeps the exact native
-	 * physical origin instead of converting the position back to logical pixels. */
+	/* Transform a private copy. The Prince and shadow can share both the
+	 * original sprite and its palette, including when flipped. */
 	if (SDL_ISPIXELFORMAT_INDEXED(image->format->format)) {
 		SDL_SetColorKey(image, SDL_TRUE, 0);
 	}
-	SDL_Surface* black_mask = SDL_ConvertSurfaceFormat(image, SDL_PIXELFORMAT_ARGB8888, 0);
-	if (black_mask == NULL) {
+	SDL_Surface* copy = SDL_ConvertSurfaceFormat(image, SDL_PIXELFORMAT_ARGB8888, 0);
+	if (copy == NULL) {
 		sdlperror("draw_native_image_physical_blit: SDL_ConvertSurfaceFormat");
 		return;
 	}
-	mark_native_resolution_image(black_mask);
-	SDL_SetSurfaceBlendMode(black_mask, SDL_BLENDMODE_NONE);
+	mark_native_resolution_image(copy);
+	SDL_SetSurfaceBlendMode(copy, SDL_BLENDMODE_NONE);
 
-	if (SDL_LockSurface(black_mask) != 0) {
+	if (SDL_LockSurface(copy) != 0) {
 		sdlperror("draw_native_image_physical_blit: SDL_LockSurface");
-		SDL_FreeSurface(black_mask);
+		SDL_FreeSurface(copy);
 		return;
 	}
-	/* blitters_9_black is the compositor's literal occlusion color. */
-	uint32_t rgb_black = SDL_MapRGB(black_mask->format, 0, 0, 0) & 0xFFFFFF;
-	for (int y = 0; y < black_mask->h; ++y) {
-		uint32_t* pixel = (uint32_t*)((byte*)black_mask->pixels + y * black_mask->pitch);
-		for (int x = 0; x < black_mask->w; ++x) {
-			Uint32 underlay = sands_dungeon_backdrop_ready() ?
-				sands_dungeon_backdrop_pixel(physical_x + x, physical_y + y) : rgb_black;
-			pixel[x] = (pixel[x] & 0xFF000000) | underlay;
+	const bool backdrop = blit == blitters_9_black && sands_dungeon_backdrop_ready();
+	for (int y = 0; y < copy->h; ++y) {
+		uint32_t* pixel = (uint32_t*)((byte*)copy->pixels + y * copy->pitch);
+		for (int x = 0; x < copy->w; ++x) {
+			Uint32 rgb = 0;
+			if (blit == blitters_mac_shadow) rgb = mac_shadow_rgb(pixel[x] & 0xFFFFFF);
+			else if (backdrop) rgb = sands_dungeon_backdrop_pixel(physical_x + x, physical_y + y);
+			pixel[x] = (pixel[x] & 0xFF000000) | rgb;
 		}
 	}
-	SDL_UnlockSurface(black_mask);
-	SDL_SetSurfaceBlendMode(black_mask, SDL_BLENDMODE_BLEND);
-	SDL_SetSurfaceAlphaMod(black_mask, 255);
-	draw_native_image_physical(black_mask, physical_x, physical_y);
-	SDL_FreeSurface(black_mask);
+	SDL_UnlockSurface(copy);
+	SDL_SetSurfaceBlendMode(copy, SDL_BLENDMODE_BLEND);
+	SDL_SetSurfaceAlphaMod(copy, 255);
+	draw_native_image_physical(copy, physical_x, physical_y);
+	SDL_FreeSurface(copy);
 }
 
 void sdlperror(const char* header) {

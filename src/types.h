@@ -190,7 +190,8 @@ enum blitters {
 	blitters_0_no_transp = 0,
 	// It seems to me that the "or" blitter can be safely replaced with the "transparent" blitter.
 	blitters_2_or = 2,
-	blitters_3_xor = 3, // used for the shadow
+	blitters_3_xor = 3, // legacy shadow effect
+	blitters_mac_shadow = 4, // native Macintosh palette substitution
 	blitters_white = 8,
 	blitters_9_black = 9,
 	blitters_10h_transp = 0x10,

@@ -1,5 +1,9 @@
 /* Test-only v16 UI audit; run before cutscenes replace the room sprite tables. */
+#include "pak.h"
 void draw_pause_menu(void);
+void reset_paused_menu(void);
+void leave_settings_subsection(void);
+extern int menu_control_y;
 void draw_settings_menu(void);
 void draw_overlay(void);
 extern rgb_type palette[256];
@@ -37,6 +41,48 @@ static void ui_fill(SDL_Surface* s, Uint32 rgb) {
 
 static void ui_stamp(SDL_Surface* dst, SDL_Surface* source, int x, int y) {
 	SDL_Rect pos={x,y,0,0}; assert(SDL_BlitSurface(source,NULL,dst,&pos)==0);
+}
+
+/* Level 12 awards the last flask through the real shadow merge. Messages can
+ * appear and expire without a health delta to repaint the last two flasks. */
+static void ui_shadow_health(void) {
+	char_type kid=Kid, actor=Char, opponent=Opp;
+	word saved_offguard=offguard, color=flash_color, duration=flash_time;
+	short united=united_with_shadow;
+	load_lev_spr(12);
+	current_target_surface=onscreen_surface_;
+	ui_fill(onscreen_surface_,0);
+	Guard=(char_type){.charid=charid_1_shadow,.room=1,.direction=dir_FF_left,.x=120,.frame=15,.alive=-1};
+	Kid=Guard; Kid.charid=charid_0_kid; Kid.direction=dir_0_right; Kid.x=121;
+	hitp_curr=hitp_max=9; guardhp_curr=guardhp_max=10;
+	hitp_delta=guardhp_delta=0; offguard=1;
+	draw_kid_hp(9,9); draw_guard_hp(10,10);
+	SDL_Surface* both=ui_clone(onscreen_surface_);
+	display_text_bottom("LEVEL 12"); erase_bottom_text(0);
+	ui_check(ui_same(both,onscreen_surface_),"footer preserves both health bars before merge");
+	SDL_FreeSurface(both);
+	loadshad_and_opp(); autocontrol_shadow_level12(); do_delta_hp(); draw_hp();
+	ui_check(united_with_shadow==42 && hitp_curr==10 && guardhp_curr==0,"merge awards tenth flask");
+	hitp_delta=0;
+	SDL_Surface* merged=ui_clone(onscreen_surface_);
+	save_audit(onscreen_surface_,"ui-merge-full");
+	word pending=is_show_time, total=text_time_total, remaining=text_time_remaining;
+	short minutes=rem_min, ticks=rem_tick;
+	rem_min=5; rem_tick=100; is_show_time=1; text_time_remaining=0;
+	show_time();
+	ui_check(text_time_remaining==24,"level 12 timer message displayed");
+	int intact=1;
+	for(int y=384;y<400;++y) for(int x=0;x<160;++x)
+		if(ui_pixel(merged,x,y)!=ui_pixel(onscreen_surface_,x,y)) intact=0;
+	ui_check(intact,"timer leaves all ten flasks intact");
+	erase_bottom_text(1); draw_hp();
+	is_show_time=pending; text_time_total=total; text_time_remaining=remaining;
+	rem_min=minutes; rem_tick=ticks;
+	save_audit(onscreen_surface_,"ui-merge-expired");
+	ui_check(ui_same(merged,onscreen_surface_),"timer expiry leaves all ten flasks intact");
+	SDL_FreeSurface(merged);
+	Kid=kid; Char=actor; Opp=opponent;
+	offguard=saved_offguard; flash_color=color; flash_time=duration; united_with_shadow=united;
 }
 
 static void ui_health(void) {
@@ -85,6 +131,7 @@ static void ui_health(void) {
 		char name[80]; snprintf(name,sizeof(name),"ui-health-%s",folders[family]); save_audit(onscreen_surface_,name);
 		SDL_FreeSurface(icon);
 	}
+	ui_shadow_health();
 	const int chars[]={charid_4_skeleton,charid_24_mouse,charid_1_shadow};
 	current_level=1;
 	for (int i=0;i<3;++i) {
@@ -108,6 +155,38 @@ static void ui_health(void) {
 	printf("UI health: %d checks, %d failures\n",ui_checks,ui_failures);
 }
 
+static void ui_settings_arrows(void) {
+	/* Navigate Resume -> Settings, then step through the affected sections. */
+	reset_paused_menu(); clear_menu_controls(); draw_pause_menu();
+	menu_control_y=1;
+	for(int i=0;i<4;i++) draw_pause_menu();
+	clear_menu_controls(); pressed_enter=true; draw_pause_menu();
+	const char* sections[]={"ui-gameplay","ui-visuals","ui-mods"};
+	for(int i=0;i<3;i++) {
+		clear_menu_controls(); draw_settings_menu();
+		menu_control_y=1; draw_settings_menu();
+		clear_menu_controls(); pressed_enter=true; draw_settings_menu();
+		clear_menu_controls(); draw_settings_menu();
+		save_audit(overlay_surface,sections[i]);
+		if(i==1) {
+			/* A single installed pack hides the selector. Move past the
+			 * fullscreen toggle to the acceleration selector in that case. */
+			int y=40;
+			if(!multiple_paks_available) { menu_control_y=1; draw_settings_menu(); y=70; }
+			ui_check((ui_pixel(overlay_surface,604,y)&0xffffff)>0xe00000 &&
+			         (ui_pixel(overlay_surface,608,y)&0xffffff)==0x373737,"Visuals selector arrow and transparent corner");
+		} else {
+			ui_check((ui_pixel(overlay_surface,406,302)&0xffffff)>0xe00000 &&
+			         (ui_pixel(overlay_surface,400,308)&0xffffff)==0,"settings down arrow and transparent corner");
+			menu_control_y=9; draw_settings_menu();
+			ui_check((ui_pixel(overlay_surface,406,20)&0xffffff)>0xe00000 &&
+			         (ui_pixel(overlay_surface,400,20)&0xffffff)==0,"settings up arrow after scrolling");
+		}
+		leave_settings_subsection();
+	}
+	clear_menu_controls(); reset_paused_menu();
+}
+
 static void ui_text_menu_dialog(void) {
 	const char* messages[]={"LEVEL 4","60 MINUTES LEFT","GAME PAUSED","QUICKSAVE","TIME HAS EXPIRED!","WORD 12 LINE 3 PAGE 10"};
 	for (unsigned i=0;i<sizeof(messages)/sizeof(*messages);++i) {
@@ -116,13 +195,13 @@ static void ui_text_menu_dialog(void) {
 		int ink=0,escaped=0;
 		for (int y=0;y<400;++y) for (int x=0;x<640;++x) {
 			Uint32 c=ui_pixel(onscreen_surface_,x,y)&0xffffff;
-			if (x>=140 && x<500 && y>=386) ink+=c!=0 && c!=0x142638;
+			if (x>=160 && x<480 && y>=386) ink+=c!=0 && c!=0x142638;
 			else escaped+=c!=0x142638;
 		}
 		ui_check(ink>0 && !escaped,"bottom message visible and confined to footer");
 		char name[60]; snprintf(name,sizeof(name),"ui-bottom-message-%u",i); save_audit(onscreen_surface_,name);
 		erase_bottom_text(0); int cleared=1;
-		for (int y=386;y<400;++y) for (int x=140;x<500;++x)
+		for (int y=386;y<400;++y) for (int x=160;x<480;++x)
 			if (ui_pixel(onscreen_surface_,x,y)&0xffffff) cleared=0;
 		ui_check(cleared,"erasing bottom message clears glyphs");
 	}
@@ -135,7 +214,7 @@ static void ui_text_menu_dialog(void) {
 	current_target_surface=overlay_surface; SDL_SetClipRect(overlay_surface,NULL);
 	draw_pause_menu();
 	int clear=1;
-	for (int y=386;y<400;++y) for (int x=140;x<500;++x)
+	for (int y=386;y<400;++y) for (int x=160;x<480;++x)
 		if (ui_pixel(overlay_surface,x,y)>>24) clear=0;
 	ui_check(clear,"pause overlay leaves footer transparent");
 	is_paused=1; is_menu_shown=1; draw_overlay();
@@ -144,6 +223,7 @@ static void ui_text_menu_dialog(void) {
 	is_paused=0; is_menu_shown=0; draw_overlay();
 	ui_check(get_final_surface()==onscreen_surface_ && ui_same(base,onscreen_surface_),"closing menu reveals original screen");
 	current_target_surface=overlay_surface; draw_settings_menu(); save_audit(overlay_surface,"ui-settings-overlay");
+	ui_settings_arrows();
 	textstate.ptr_font=font;
 	current_target_surface=onscreen_surface_;
 	peel_type* peel=read_peel_from_screen(&copyprot_dialog->peel_rect);

@@ -2919,6 +2919,15 @@ void draw_objtable_item(int index) {
 			if (united_with_shadow == 2) {
 				play_sound(sound_41_end_level_music); // united with shadow
 			}
+			/* Mac CODE 4:$5540 uses a single MID entry with a shadow flag,
+			 * including the alternating union frames. Keep the offset XOR
+			 * pair for other packs and for non-native replacement sprites. */
+			if (uses_mac_native_full() && !uses_sands_time() &&
+			    get_native_image_origin(get_image(obj_chtab, obj_id), NULL, NULL)) {
+				add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_mac_shadow, 1,
+				                    objtable[index].render_dx, objtable[index].render_dy);
+				break;
+			}
 			add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_2_or, 1);
 			add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl + 1, obj_y, blitters_3_xor, 1);
 		break;
@@ -3215,8 +3224,9 @@ void free_peels() {
 
 // seg008:2644
 void display_text_bottom(const char* text) {
-	draw_rect(&rect_bottom_text, color_0_black);
-	show_text(&rect_bottom_text, halign_center, valign_bottom, text);
+	const rect_type* footer = bottom_text_rect();
+	draw_rect(footer, color_0_black);
+	show_text(footer, halign_center, valign_bottom, text);
 #ifndef USE_TEXT
 	SDL_SetWindowTitle(window_, text);
 #endif
@@ -3224,7 +3234,7 @@ void display_text_bottom(const char* text) {
 
 // seg008:266D
 void erase_bottom_text(int arg_0) {
-	draw_rect(&rect_bottom_text, color_0_black);
+	draw_rect(bottom_text_rect(), color_0_black);
 	if (arg_0) {
 		text_time_total = 0;
 		text_time_remaining = 0;

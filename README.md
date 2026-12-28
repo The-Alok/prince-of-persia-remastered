@@ -2,15 +2,15 @@
 
 An unofficial remaster built on [SDLPoP](https://github.com/NagyD/SDLPoP). Play the original adventure with six graphics styles and switch between them with **F8**.
 
-## Download v1.0.4
+## Download v1.0.5
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.4/prince-of-persia-remastered-v1.0.4-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.4/prince-of-persia-remastered-v1.0.4-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.4/prince-of-persia-remastered-v1.0.4-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.5/prince-of-persia-remastered-v1.0.5-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.5/prince-of-persia-remastered-v1.0.5-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.5/prince-of-persia-remastered-v1.0.5-macos-arm64.dmg) | Drag the app to Applications |
 
-[Release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.0.4) · [SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.4/SHA256SUMS-v1.0.4.txt)
+[Release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.0.5) · [SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.5/SHA256SUMS-v1.0.5.txt)
 
 ## Graphics packs
 

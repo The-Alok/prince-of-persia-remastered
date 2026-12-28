@@ -1381,7 +1381,7 @@ void draw_pause_menu_item(pause_menu_item_type* item, rect_type* parent, int* y_
 void draw_pause_menu(void) {
 	pause_menu_alpha = 120;
 	draw_rect_with_alpha(&screen_rect, color_0_black, pause_menu_alpha);
-	draw_rect_with_alpha(&rect_bottom_text, color_0_black, 0); // Transparent so that the text "GAME PAUSED" is visible.
+	draw_rect_with_alpha(bottom_text_rect(), color_0_black, 0); // Transparent so that the text "GAME PAUSED" is visible.
 	rect_type pause_rect_outer = {0, 110, 192, 210};
 	rect_type pause_rect_inner;
 	shrink2_rect(&pause_rect_inner, &pause_rect_outer, 5, 5);
@@ -1562,15 +1562,10 @@ void draw_setting_explanation(setting_type* setting) {
 	show_text_with_color(&explanation_rect, halign_center, valign_top, setting->explanation, color_7_lightgray);
 }
 
-void draw_image_with_blending(image_type* image, int xpos, int ypos) {
-	SDL_Rect src_rect = {0, 0, image->w, image->h};
-	SDL_Rect dest_rect = {xpos * get_render_scale(), ypos * get_render_scale(),
-	                      image->w * get_render_scale(), image->h * get_render_scale()};
-	SDL_SetColorKey(image, SDL_TRUE, 0);
-	if (SDL_BlitScaled(image, &src_rect, current_target_surface, &dest_rect) != 0) {
-		sdlperror("SDL_BlitScaled");
-		quit(1);
-	}
+static void draw_menu_arrow(image_type* image, int xpos, int ypos) {
+	/* These are keyed INDEX8 sprites. Direct scaling onto the RGBA overlay
+	 * can fail or silently drop the arrow, depending on the SDL backend. */
+	method_6_blit_img_to_scr(image, xpos, ypos, blitters_10h_transp);
 }
 
 #define print_setting_value(setting, value) print_setting_value_(setting, value, alloca(32), 32)
@@ -1734,8 +1729,8 @@ void draw_setting(setting_type* setting, rect_type* parent, int* y_offset, int i
 
 		if (highlighted_setting_id == setting->id) {
 			int value_text_width = get_line_width(value_text, (int)strlen(value_text));
-			draw_image_with_blending(arrowhead_right_image, text_rect.right + 2, text_rect.top);
-			draw_image_with_blending(arrowhead_left_image, text_rect.right - value_text_width - 6, text_rect.top);
+			draw_menu_arrow(arrowhead_right_image, text_rect.right + 2, text_rect.top);
+			draw_menu_arrow(arrowhead_left_image, text_rect.right - value_text_width - 6, text_rect.top);
 		}
 
 	} else if (setting->style == SETTING_STYLE_KEY && !disabled) {
@@ -1845,10 +1840,10 @@ void draw_settings_area(settings_area_type* settings_area) {
 	}
 
 	if (scroll_position > 0) {
-		draw_image_with_blending(arrowhead_up_image, 200, 10);
+		draw_menu_arrow(arrowhead_up_image, 200, 10);
 	}
 	if (scroll_position + num_drawn_settings < settings_area->setting_count) {
-		draw_image_with_blending(arrowhead_down_image, 200, 151);
+		draw_menu_arrow(arrowhead_down_image, 200, 151);
 	}
 
 	// Draw a scroll bar if needed.
@@ -2101,8 +2096,8 @@ void draw_select_level_dialog(void) {
 			char level_text[8];
 			snprintf(level_text, sizeof(level_text), "%d", menu_current_level);
 			show_text_with_color(&input_rect, halign_center, valign_middle, level_text, color_15_brightwhite);
-			draw_image_with_blending(arrowhead_right_image, 175, input_rect.top + 3);
-			draw_image_with_blending(arrowhead_left_image, 145 - 3, input_rect.top + 3);
+			draw_menu_arrow(arrowhead_right_image, 175, input_rect.top + 3);
+			draw_menu_arrow(arrowhead_left_image, 145 - 3, input_rect.top + 3);
 
 			update_screen();
 			textstate.ptr_font = saved_font;

@@ -1413,11 +1413,20 @@ void read_joyst_control() {
 
 }
 
+static bool uses_native_flasks(void) {
+	return uses_mac_native_full() || strcasecmp(graphics_pack_name, "mac_native") == 0;
+}
+
+const rect_type* bottom_text_rect(void) {
+	/* Reserve ten flasks per side. At 8 logical pixels each the original
+	 * 70-pixel margins let timer updates overwrite slots nine and ten. */
+	static const rect_type native_footer = {193, 80, 202, 240};
+	return uses_native_flasks() ? &native_footer : &rect_bottom_text;
+}
+
 // seg000:10EA
 void draw_kid_hp(short curr_hp,short max_hp) {
-	const int mac_native =
-		strcasecmp(graphics_pack_name, "mac_native") == 0 ||
-		uses_mac_native_full();
+	const int mac_native = uses_native_flasks();
 
 	/* Macintosh COLOR stores full/empty HUD flasks at KID 617/618.
 	 * get_image() takes a ZERO-based table index: resource617 is slot216.
@@ -1446,9 +1455,7 @@ void draw_kid_hp(short curr_hp,short max_hp) {
 // seg000:1159
 void draw_guard_hp(short curr_hp,short max_hp) {
 	if (chtab_addrs[id_chtab_5_guard] == NULL) return;
-	const int mac_native =
-		strcasecmp(graphics_pack_name, "mac_native") == 0 ||
-		uses_mac_native_full();
+	const int mac_native = uses_native_flasks();
 	const short hp_step = mac_native ? 8 : 7;
 	const short hp_y = mac_native ? 192 : 194;
 	/* 640-wide framebuffer: x=312 logical -> x=624 physical, leaving exactly

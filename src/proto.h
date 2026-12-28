@@ -37,6 +37,7 @@ void play_guard_frame(void);
 void check_the_end(void);
 void check_fall_flo(void);
 void read_joyst_control(void);
+const rect_type* bottom_text_rect(void);
 void draw_kid_hp(short curr_hp,short max_hp);
 void draw_guard_hp(short curr_hp,short max_hp);
 void add_life(void);

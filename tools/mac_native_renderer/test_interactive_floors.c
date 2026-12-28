@@ -878,6 +878,74 @@ static void check_architecture_edges(const char* env) {
 	}
 }
 
+/* The Mac uses one palette-swapped body at the ordinary actor anchor.
+ * Exercise both KID and SHADOW combat artwork, plus the alternating union. */
+static void check_mac_shadow(void) {
+	if (uses_sands_time()) return;
+	static const struct { int level, frame, table; } cases[] = {
+		{4, 43, id_chtab_2_kid}, {5, 8, id_chtab_2_kid}, {5, 199, id_chtab_2_kid},
+		{6, 15, id_chtab_2_kid}, {12, 157, id_chtab_5_guard}, {12, 15, id_chtab_2_kid},
+	};
+	for (unsigned i = 0; i < COUNT(cases); ++i) {
+		load_lev_spr(cases[i].level);
+		setup_floor(tiles_1_floor, tiles_1_floor, 1, 4);
+		for (int facing = 0; facing < 2; ++facing) {
+			Guard = (char_type){.room=1,.curr_row=1,.curr_col=4,.x=124,.y=y_land[2],
+				.frame=cases[i].frame,.direction=facing ? dir_FF_left : dir_0_right,.charid=charid_1_shadow,.alive=-1};
+			free_peels();
+			memset(table_counts, 0, sizeof(table_counts));
+			add_guard_to_objtable();
+			assert(objtable_count == 1 && objtable[0].obj_type == 1);
+			assert(objtable[0].chtab_id == cases[i].table);
+			const objtable_type shadow = objtable[0];
+			SDL_Surface* normal = NULL;
+			for (int phase = 0; phase < 4; ++phase) {
+				free_peels();
+				midtable_count = 0;
+				objtable[0] = shadow;
+				objtable[0].obj_type = phase == 1 ? 1 : 0;
+				united_with_shadow = phase == 2 ? 42 : phase == 3 ? 41 : 0;
+				current_target_surface = offscreen_surface;
+				SDL_FillRect(offscreen_surface, NULL, SDL_MapRGB(offscreen_surface->format, 33, 44, 55));
+				draw_objtable_item(0);
+				__real_draw_tables();
+				if (phase == 0) {
+					normal = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
+					assert(normal);
+					continue;
+				}
+				SDL_Surface* result = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
+				assert(result);
+				int mismatch = 0, gray = 0, blue = 0;
+				for (int y = 0; y < result->h; ++y) {
+					Uint32* src = (Uint32*)((byte*)normal->pixels + y * normal->pitch);
+					Uint32* dst = (Uint32*)((byte*)result->pixels + y * result->pitch);
+					for (int x = 0; x < result->w; ++x) {
+						Uint32 rgb = src[x] & 0xffffff, drawn = dst[x] & 0xffffff;
+						if (phase == 3 || rgb == 0x212c37 || rgb == 0) mismatch += drawn != rgb;
+						else if (rgb == 0xf8f8f8) { ++gray; mismatch += drawn != 0x999999; }
+						else if (rgb == 0x265eff) { ++blue; mismatch += drawn != 0x003080; }
+					}
+				}
+				++checks;
+				if (mismatch || (phase != 3 && (!gray || !blue))) {
+					++failures;
+					printf("SHADOW FAIL level %d frame %d facing %d phase %d: %d mismatches, %d gray, %d blue\n",
+						cases[i].level,cases[i].frame,facing,phase,mismatch,gray,blue);
+				}
+				if (phase == 1 && facing) {
+					char name[80]; snprintf(name,sizeof(name),"shadow-level%d-frame%d",cases[i].level,cases[i].frame);
+					save_audit(result,name);
+				}
+				SDL_FreeSurface(result);
+			}
+			SDL_FreeSurface(normal);
+			united_with_shadow = 0;
+		}
+	}
+	free_peels();
+}
+
 static void check_mirror_interactions(void) {
 	load_lev_spr(4);
 	current_level = 4;
@@ -1091,6 +1159,7 @@ void check_animated_architecture(const char* output) {
 	check_architecture_scheduling();
 	check_room_redraw_timing();
 	check_native_shadow_xor();
+	check_mac_shadow();
 	check_mirror_interactions();
 	check_neighbor_slab_scope();
 	puts("ARCHITECTURE: measuring redraw cost");
