@@ -19,12 +19,18 @@ The authors of this program may be contacted at https://forum.princed.org
 */
 
 #include "common.h"
+#include "statistics.h"
+#include "trials.h"
+#include "rewind.h"
+#include "exploration.h"
+#include "save_slots.h"
 
 // data:3D1A
 sbyte distance_mirror;
 
 // seg003:0000
 void init_game(int level) {
+	map_reset();
 	if(offscreen_surface) {
 		free_surface(offscreen_surface); // missing in original
 		offscreen_surface = NULL;
@@ -66,7 +72,7 @@ void play_level(int level_number) {
 				quit(1);
 			}
 			cutscene_func = tbl_cutscenes[custom->tbl_cutscenes_by_index[level_number]];
-			if (cutscene_func != NULL
+			if (!trial_level && cutscene_func != NULL
 
 				#ifdef USE_REPLAY
 				&& !(recording || replaying)
@@ -78,7 +84,15 @@ void play_level(int level_number) {
 				load_intro(level_number > 2, cutscene_func, 1);
 			}
 		}
-		if (level_number != current_level) {
+		if (trial_level) trial_reset();
+		bool entering_level = level_number != current_level;
+#ifdef USE_QUICKSAVE
+		bool loading = pending_slot || need_quick_load;
+#else
+		bool loading = false;
+#endif
+		if (entering_level) {
+			map_reset();
 			load_lev_spr(level_number);
 		}
 		load_level();
@@ -102,6 +116,7 @@ void play_level(int level_number) {
 		Guard.charid = charid_2_guard;
 		Guard.direction = dir_56_none;
 		do_startpos();
+		map_visit(0);
 		have_sword = /*(level_number != 1)*/ (level_number == 0 || level_number >= custom->have_sword_from_level);
 		find_start_level_door();
 		// busy waiting?
@@ -117,8 +132,24 @@ void play_level(int level_number) {
 		}
 		#endif
 		draw_level_first();
+#ifdef USE_QUICKSAVE
+		if (entering_level && !loading && level_number == current_level) save_level_entry();
+#endif
+		stats_begin(loading || (checkpoint && current_level==custom->checkpoint_level));
 		show_copyprot(0);
 		level_number = play_level_2();
+		silence_ambience();
+		stats_flush();
+		if (trial_level && level_number!=current_level) {
+			seamless=0;
+			trial_complete();
+			if (!show_trial_results()) {
+				free_peels();
+				start_game();
+				return;
+			}
+			level_number=trial_level;
+		}
 		// hacked...
 #ifdef USE_COPYPROT
 		if (enable_copyprot && level_number == custom->copyprot_level && !demo_mode) {
@@ -361,6 +392,7 @@ void test_timings(test_timing_state_type* state) {
 // - The current level if it was restarted.
 // - The next level if the level was completed.
 int play_level_2() {
+	rewind_reset();
 	reset_timer(timer_1);
 #ifdef CHECK_TIMING
 	test_timing_state_type test_timing_state = {0};
@@ -368,6 +400,7 @@ int play_level_2() {
 	while (1) { // main loop
 #ifdef USE_QUICKSAVE
 		check_quick_op();
+		rewind_frame();
 #endif
 #ifdef CHECK_TIMING
 		test_timings(&test_timing_state);
@@ -386,6 +419,14 @@ int play_level_2() {
 		guardhp_delta = 0;
 		hitp_delta = 0;
 		timers();
+		int duration=Kid.sword==sword_2_drawn ? custom->fight_speed : custom->base_speed;
+		if (trial_level) {
+			if (is_restart_level) {
+				is_restart_level=0;
+				return current_level;
+			}
+			if (hitp_curr>0 && !is_paused) trial_ticks+=duration;
+		} else stats_tick(duration);
 		play_frame();
 
 #ifdef USE_REPLAY
@@ -401,8 +442,12 @@ int play_level_2() {
 			is_restart_level = 0;
 			return current_level;
 		} else {
-			if (next_level == current_level || check_sound_playing()) {
+			if (next_level == current_level || (!trial_level && check_sound_playing())) {
 				draw_game_frame();
+				update_ambience();
+#ifdef USE_LIGHTING
+				advance_room_particles();
+#endif
 				flash_if_hurt();
 				remove_flash_if_hurt();
 				do_simple_wait(timer_1);

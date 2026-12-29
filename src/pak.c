@@ -172,7 +172,7 @@ void init_pak(void) {
 void reload_current_level_graphics(void) {
 	// Temporarily redirect rendering to offscreen_surface to protect overlay_surface (menu)
 	surface_type* saved_target = current_target_surface;
-	current_target_surface = offscreen_surface;
+	current_target_surface = offscreen_surface ? offscreen_surface : onscreen_surface_;
 
 	free_all_chtabs_from(0);
 
@@ -193,6 +193,11 @@ void reload_current_level_graphics(void) {
 	// Core sprites (sword, potion, kid)
 	load_chtab_from_file(id_chtab_0_sword, 700, "PRINCE.DAT", 1<<2);
 	load_chtab_from_file(id_chtab_1_flameswordpotion, 150, "PRINCE.DAT", 1<<3);
+	// Before New Game there is no live room to redraw. init_game loads the Kid.
+	if (start_level < 0 && is_menu_shown) {
+		current_target_surface = saved_target;
+		return;
+	}
 	load_kid_sprite();
 
 	word saved_guard_color = curr_guard_color;

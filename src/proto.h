@@ -452,6 +452,7 @@ void draw_tile(void);
 void draw_tile_aboveroom(void);
 void redraw_needed(short tilepos);
 void redraw_needed_above(int column);
+int resolve_tile_appearance(byte *tile, byte *modifier);
 int get_tile_to_draw(int room, int column, int row, byte* ptr_tile, byte* ptr_modifier, byte tile_room0);
 void load_curr_and_left_tile(void);
 void load_leftroom(void);
@@ -598,6 +599,8 @@ void show_text(const rect_type* rect_ptr,int x_align,int y_align,const char* tex
 int intersect_rect(rect_type* output,const rect_type* input1,const rect_type* input2);
 rect_type * union_rect(rect_type* output,const rect_type* input1,const rect_type* input2);
 void stop_sounds(void);
+void update_ambience(void);
+void silence_ambience(void);
 void init_digi(void);
 void play_sound_from_buffer(sound_buffer_type* buffer);
 void turn_music_on_off(byte new_state);
@@ -625,6 +628,7 @@ bool sands_time_show_sheathed_sword(void);
 bool sands_time_has_stow_pose(int frame);
 bool sands_is_dungeon_scene(void);
 bool sands_is_palace_scene(void);
+int sands_palace_windows(const SDL_Rect **windows);
 void sands_begin_palace_pass(void);
 void sands_end_palace_pass(void);
 void sands_draw_palace_wall_accent(int x,int y,int w,int h);
@@ -742,6 +746,9 @@ void key_press_while_replaying(int* key_ptr);
 // lighting.c
 #ifdef USE_LIGHTING
 void init_lighting(void);
+void advance_room_particles(void);
+int room_drip_impact(void);
+bool compose_room_lighting(SDL_Surface *source, SDL_Surface *dest);
 void redraw_lighting(void);
 void update_lighting(const rect_type* source_rect_ptr);
 #endif
@@ -760,6 +767,9 @@ void save_level_screenshot(bool want_extras);
 void init_menu(void);
 void menu_scroll(int y);
 void draw_menu(void);
+void pause_for_guide(void);
+void pause_for_map(void);
+void show_main_menu(void);
 void clear_menu_controls(void);
 void process_additional_menu_input(void);
 int key_test_paused_menu(int key);

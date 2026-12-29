@@ -215,6 +215,33 @@ static SDL_Rect action_box(Launcher *a) {
     return b;
 }
 
+static const SDL_Rect resume_box={176,641,265,46};
+
+// Match get_writable_file_path for the original campaign only.
+static void scan_manual_slots(Launcher *a) {
+    const char *dir=getenv("SDLPOP_SAVE_PATH");
+    if(!dir || !*dir) dir=a->base;
+#ifndef _WIN32
+    char folder[PATH_CAP];
+    const char *home=getenv("HOME");
+    if(dir==a->base && home && *home) {
+        SDL_snprintf(folder,sizeof(folder),"%s/." POP_DIR_NAME,home);
+        dir=folder;
+    }
+#endif
+    uint32_t newest=0;
+    SaveSlot record;
+    for(int i=1;i<=AUTO_SLOT;i++) {
+        char path[PATH_CAP];
+        SDL_snprintf(path,sizeof(path),"%s/" SLOT_NAME,dir,i);
+        if(slot_read(path,&record)==1 && record.sequence>newest) {
+            newest=record.sequence;
+            a->latest_slot=i;
+            a->latest_level=record.level_no;
+        }
+    }
+}
+
 static void draw_manager(Launcher *a) {
     SDL_Renderer *r=a->renderer;
     int library=a->page==PACK_PAGE, i=library?a->selected:a->active, x=library?318:176;
@@ -313,6 +340,10 @@ static void draw_manager(Launcher *a) {
         SDL_snprintf(buf,sizeof(buf),"%s   %d%%",pct>=97?"Verifying":a->install.local?"Installing":"Downloading",pct);
         label(a,x,652,BODY,ink,buf);
         fill(r,(SDL_Rect){x,675,300,5},rule);fill(r,(SDL_Rect){x,675,3*pct,5},amber);
+    } else if(!library && action==LAUNCH && a->latest_slot) {
+        SDL_snprintf(buf,sizeof(buf),"Continue (%s)    /    Level %d",a->pad?pad_label(a->pad,WEST):"C",a->latest_level);
+        border(r,resume_box,inside(a->mx,a->my,resume_box)?cream:amber);
+        centered(a,resume_box,BOLD,amber,buf);
     } else if(a->notice[0]) label(a,x,664,SMALL,amber,a->notice);
     else if(a->confirm) label(a,x,664,SMALL,ink,"Remove and keep a local backup?");
     else if(action==OTHER && i>=0) {
@@ -325,7 +356,10 @@ static void draw_manager(Launcher *a) {
             action==LAUNCH?"Ready to play":action==USE?"Installed":"Select a pack";
         checkmark(r,x,664,mint);label(a,x+20,664,BODY,ink,msg);
     }
-    if(removable(a,i)) centered(a,secondary,SMALL,inside(a->mx,a->my,secondary)?amber:soft,a->confirm?"Cancel":"Remove");
+    if(removable(a,i)) {
+        SDL_snprintf(buf,sizeof(buf),"%s%s%s",a->pad?pad_label(a->pad,WEST):"",a->pad?" ":"",a->confirm?"Cancel":"Remove");
+        centered(a,secondary,SMALL,inside(a->mx,a->my,secondary)?amber:soft,buf);
+    }
     SDL_Color button_color=action==NO_ACTION?rule:inside(a->mx,a->my,action_box(a))?(SDL_Color){255,215,142,255}:amber;
     fill(r,action_box(a),button_color);
     centered(a,action_box(a),BOLD,action==NO_ACTION?soft:navy,title);
@@ -334,7 +368,12 @@ static void draw_manager(Launcher *a) {
     border(r,(SDL_Rect){31,725,16,16},soft);
     if(a->skip) checkmark(r,33,733,amber);
     label(a,57,733,SMALL,soft,"Skip launcher next time");
-    label(a,556,733,SMALL,soft,"Hold Shift at startup to reopen the launcher");
+    if(a->pad) {
+        SDL_snprintf(buf,sizeof(buf),"%s Select    %s Back    %s/%s Tabs    %s Skip%s",
+            pad_label(a->pad,SOUTH),pad_label(a->pad,EAST),pad_label(a->pad,LB),pad_label(a->pad,RB),
+            pad_label(a->pad,NORTH),library && !a->ready?"    Start Setup":"");
+        label(a,305,733,SMALL,amber,buf);
+    } else label(a,556,733,SMALL,soft,"Hold Shift at startup to reopen the launcher");
 }
 
 static void start_install(Launcher *a) {
@@ -359,6 +398,11 @@ static int manager_click(Launcher *a,int x,int y) {
     if(a->transfer) {
         if(inside(x,y,action_box(a)) && SDL_AtomicGet(&a->install.percent)<97) SDL_AtomicSet(&a->install.cancel,1);
         return 0;
+    }
+    const char *caption;
+    if(a->page==PLAY_PAGE && a->latest_slot && inside(x,y,resume_box) && main_action(a,i,&caption)==LAUNCH) {
+        a->resume=1;
+        return 1;
     }
     if(!a->ready && a->page==PACK_PAGE && inside(x,y,(SDL_Rect){22,622,244,48})) page(a,0);
     else if(inside(x,y,play_tab)) page(a,PLAY_PAGE);
@@ -406,6 +450,8 @@ static int manager_key(Launcher *a,SDL_Keycode key) {
         else if(a->page==PACK_PAGE) page(a,a->active>=0?PLAY_PAGE:0);
         else a->running=0;
     } else if(!a->transfer) {
+        if(key==SDLK_c && a->page==PLAY_PAGE && a->latest_slot)
+            return manager_click(a,resume_box.x,resume_box.y);
         if(key==SDLK_RETURN || key==SDLK_KP_ENTER) return manager_click(a,action_box(a).x,primary.y);
         if(key==SDLK_DELETE && a->page==PACK_PAGE && removable(a,a->selected))
             manager_click(a,secondary.x,secondary.y);

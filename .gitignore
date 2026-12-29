@@ -4,6 +4,8 @@ PRINCE.HOF
 # PoP saved game file
 PRINCE.SAV
 QUICKSAVE.SAV
+PPR-SLOT-*.SAV
+PPR-SLOT-*.SAV.tmp
 
 # PoP recorded gameplay (replay)
 *.P1R
@@ -139,3 +141,11 @@ screenshots/
 !/CREDITS.md
 !/README.upstream.md
 !/doc/BUILD.md
+
+# Local player statistics and atomic save staging
+PPR-STATS.DAT
+PPR-STATS.DAT.tmp
+
+# Time trial records
+PPR-TRIALS.DAT
+PPR-TRIALS.DAT.tmp

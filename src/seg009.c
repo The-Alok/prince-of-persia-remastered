@@ -19,8 +19,12 @@ The authors of this program may be contacted at https://forum.princed.org
 */
 
 #include "common.h"
+#include "statistics.h"
+#include "trials.h"
+#include "rewind.h"
 #include "pak.h"
 #include "video_filters.h"
+#include "gamepad.h"
 #include <time.h>
 #include <errno.h>
 
@@ -633,9 +637,11 @@ void quit(int exit_code) {
 }
 
 // seg009:0C90
+static void free_ambience(void);
 void restore_stuff() {
 	free_video_filter_buffers();
 	SDL_Quit();
+	free_ambience();
 }
 
 // seg009:0E33
@@ -1320,39 +1326,24 @@ void draw_image_transp(image_type* image,image_type* mask,int xpos,int ypos) {
 }
 
 // seg009:157E
+#include "gamepad.inc"
+
 int set_joy_mode() {
-	// stub
-	if (SDL_NumJoysticks() < 1) {
-		is_joyst_mode = 0;
-	} else {
-		if (gamecontrollerdb_file[0] != '\0') {
-			SDL_GameControllerAddMappingsFromFile(gamecontrollerdb_file);
-		}
-
-		if (SDL_IsGameController(0)) {
-			sdl_controller_ = SDL_GameControllerOpen(0);
-			if (sdl_controller_ == NULL) {
-				is_joyst_mode = 0;
-			} else {
-				is_joyst_mode = 1;
-			}
-		}
-		// We have a joystick connected, but it's NOT compatible with the SDL_GameController
-		// interface, so we resort to the classic SDL_Joystick interface instead
-		else {
-			sdl_joystick_ = SDL_JoystickOpen(0);
-			is_joyst_mode = 1;
-			using_sdl_joystick_interface = 1;
-		}
+	if (gamecontrollerdb_file[0]) SDL_GameControllerAddMappingsFromFile(gamecontrollerdb_file);
+	for (int i=0;i<SDL_NumJoysticks();i++) {
+		SDL_GameController *pad=pad_open(i);
+		if (pad && !sdl_controller_) activate_pad(pad);
 	}
-	if (enable_controller_rumble && is_joyst_mode) {
-		sdl_haptic = SDL_HapticOpen(0);
-		SDL_HapticRumbleInit(sdl_haptic); // initialize the device for simple rumble
-	} else {
-		sdl_haptic = NULL;
-	}
-
-	is_keyboard_mode = !is_joyst_mode;
+	if (sdl_controller_) activate_pad(sdl_controller_);
+	else if (SDL_NumJoysticks()>0 && !SDL_IsGameController(0)) {
+		if (!sdl_joystick_) sdl_joystick_=SDL_JoystickOpen(0);
+		using_sdl_joystick_interface=is_joyst_mode=sdl_joystick_!=NULL;
+		if (enable_controller_rumble && sdl_joystick_ && !sdl_haptic) {
+			sdl_haptic=SDL_HapticOpenFromJoystick(sdl_joystick_);
+			if (sdl_haptic) SDL_HapticRumbleInit(sdl_haptic);
+		}
+	} else is_joyst_mode=0;
+	is_keyboard_mode=!is_joyst_mode;
 	return is_joyst_mode;
 }
 
@@ -2453,6 +2444,8 @@ void ogg_callback(void *userdata, Uint8 *stream, int len) {
 int audio_speed = 1; // =1 normally, >1 during fast forwarding
 #endif
 
+#include "ambience.inc"
+
 void audio_callback(void* userdata, Uint8* stream_orig, int len_orig) {
 
 	Uint8* stream;
@@ -2481,6 +2474,7 @@ void audio_callback(void* userdata, Uint8* stream_orig, int len_orig) {
 	} else if (ogg_playing) {
 		ogg_callback(userdata, stream, len);
 	}
+	mix_ambience(stream,len);
 
 #ifdef USE_FAST_FORWARD
 	if (audio_speed > 1) {
@@ -2846,6 +2840,7 @@ void turn_music_on_off(byte new_state) {
 void turn_sound_on_off(byte new_state) {
 	// stub
 	is_sound_on = new_state;
+	if (!new_state) silence_ambience();
 	//if (!is_sound_on) stop_sounds();
 }
 
@@ -3081,6 +3076,11 @@ SDL_Surface* get_final_surface() {
 void draw_overlay(void) {
 	int overlay = 0;
 	is_overlay_displayed = false;
+#ifdef USE_LIGHTING
+	// Rebuild from the untouched frame before drawing any menu or debug text.
+	if (warm_torchlight || ambient_lighting || dust_and_embers || drips_and_sunbeams)
+		is_overlay_displayed = compose_room_lighting(onscreen_surface_,merged_surface);
+#endif
 #ifdef USE_DEBUG_CHEATS
 	if (is_timer_displayed && start_level > 0) overlay = 1; // Timer overlay
 	else if (fixes->fix_quicksave_during_feather &&
@@ -3093,8 +3093,22 @@ void draw_overlay(void) {
 #ifdef USE_MENU
 	// Menu overlay - not drawn here directly, only copied from the overlay surface.
 	if (is_paused && is_menu_shown) overlay = 2;
+	if (!overlay) {
+		if (trial_level && !is_paused && !is_cutscene && !is_global_fading && current_level==trial_level) {
+			if (!is_overlay_displayed) SDL_BlitSurface(onscreen_surface_,NULL,merged_surface,NULL);
+			draw_trial_clock();
+			is_overlay_displayed=true;
+		}
+		int badge=achievement_notice();
+		if (badge>=0) {
+			if (!is_overlay_displayed) SDL_BlitSurface(onscreen_surface_,NULL,merged_surface,NULL);
+			draw_achievement_notice(badge);
+			is_overlay_displayed=true;
+		}
+	}
 #endif
 	if (overlay != 0) {
+		if (!is_overlay_displayed) SDL_BlitSurface(onscreen_surface_, NULL, merged_surface, NULL);
 		is_overlay_displayed = true;
 		surface_type* saved_target_surface = current_target_surface;
 		current_target_surface = overlay_surface;
@@ -3160,7 +3174,6 @@ void draw_overlay(void) {
 		}
 		SDL_Rect sdl_rect;
 		rect_to_sdlrect(&drawn_rect, &sdl_rect);
-		SDL_BlitSurface(onscreen_surface_, NULL, merged_surface, NULL);
 		SDL_BlitSurface(overlay_surface, &sdl_rect, merged_surface, &sdl_rect);
 		current_target_surface = saved_target_surface;
 	}
@@ -3886,6 +3899,10 @@ void process_events() {
 				int modifier = event.key.keysym.mod;
 				int scancode = event.key.keysym.scancode;
 
+				if (event.key.repeat && scancode==SDL_SCANCODE_M && is_menu_shown) break;
+				if (event.key.repeat && (scancode == SDL_SCANCODE_F5 || scancode == SDL_SCANCODE_F4)
+				    && (trial_level || time_assists_active())) break;
+
                 if ((scancode == SDL_SCANCODE_F7 || scancode == SDL_SCANCODE_F8) &&
                     !(modifier & (KMOD_CTRL | KMOD_ALT | KMOD_GUI))) {
                     if (!event.key.repeat && !(key_states[scancode] & KEYSTATE_HELD)) {
@@ -3984,7 +4001,12 @@ void process_events() {
 						case SDL_SCANCODE_KP_7:
 						case SDL_SCANCODE_KP_8:
 						case SDL_SCANCODE_KP_9:
+						case SDL_SCANCODE_RETURN:
+						case SDL_SCANCODE_ESCAPE:
+						case SDL_SCANCODE_BACKSPACE:
+						case SDL_SCANCODE_SPACE:
 							if (!is_keyboard_mode) {
+								pad_refresh_menu();
 								is_keyboard_mode = 1;
 								is_joyst_mode = 0;
 							}
@@ -4014,89 +4036,28 @@ void process_events() {
 #endif
 				break;
 			case SDL_CONTROLLERAXISMOTION:
-				if (event.caxis.axis < 6) {
-					joy_axis[event.caxis.axis] = event.caxis.value;
-					if (abs(event.caxis.value) > abs(joy_axis_max[event.caxis.axis]))
-						joy_axis_max[event.caxis.axis] = event.caxis.value;
-
-#ifdef USE_AUTO_INPUT_MODE
-					if (!is_joyst_mode && (event.caxis.value >= joystick_threshold || event.caxis.value <= -joystick_threshold)) {
-						is_joyst_mode = 1;
-						is_keyboard_mode = 0;
-					}
-#endif
-				}
+				pad_axis(event.caxis);
 				break;
-			case SDL_CONTROLLERDEVICEADDED:
-				SDL_GameControllerOpen(event.cdevice.which);
-				if (gamecontrollerdb_file[0] != '\0') {
-					SDL_GameControllerAddMappingsFromFile(gamecontrollerdb_file);
-				}
-				is_joyst_mode = 1;
-				using_sdl_joystick_interface = 0;
+			case SDL_CONTROLLERDEVICEADDED: {
+				SDL_GameController *pad=pad_open(event.cdevice.which);
+				if (pad && !sdl_controller_ && !pad_playing()) activate_pad(pad);
 				break;
-			case SDL_CONTROLLERDEVICEREMOVED:
-				if (sdl_controller_ == SDL_GameControllerFromInstanceID(event.cdevice.which)) {
-					sdl_controller_ = NULL;
-					is_joyst_mode = 0;
-					is_keyboard_mode = 1;
-				}
-				SDL_GameControllerClose(SDL_GameControllerFromInstanceID(event.cdevice.which));
+			}
+			case SDL_CONTROLLERDEVICEREMOVED: {
+				SDL_GameController *pad=SDL_GameControllerFromInstanceID(event.cdevice.which);
+				if (pad && pad==sdl_controller_) pad_removed();
+				if (pad) SDL_GameControllerClose(pad);
 				break;
+			}
 			case SDL_CONTROLLERBUTTONDOWN:
-				//Make sure sdl_controller_ always points to the active controller
-				sdl_controller_ = SDL_GameControllerFromInstanceID(event.cdevice.which);
-#ifdef USE_AUTO_INPUT_MODE
-				if (!is_joyst_mode) {
-					is_joyst_mode = 1;
-					is_keyboard_mode = 0;
-				}
-#endif
-				switch (event.cbutton.button)
-				{
-					case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  joy_button_states[JOYINPUT_DPAD_LEFT] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW; break; // left
-					case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: joy_button_states[JOYINPUT_DPAD_RIGHT] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW; break; // right
-					case SDL_CONTROLLER_BUTTON_DPAD_UP:    joy_button_states[JOYINPUT_DPAD_UP] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW; break; // up
-					case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  joy_button_states[JOYINPUT_DPAD_DOWN] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW; break; // down
-
-					case SDL_CONTROLLER_BUTTON_A:          joy_button_states[JOYINPUT_A] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW; break; /*** A (down) ***/
-					case SDL_CONTROLLER_BUTTON_Y:          joy_button_states[JOYINPUT_Y] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW; break; /*** Y (up) ***/
-					case SDL_CONTROLLER_BUTTON_X:          joy_button_states[JOYINPUT_X] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW; break; /*** X (Shift) ***/
-					case SDL_CONTROLLER_BUTTON_B:          joy_button_states[JOYINPUT_B] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW; break; /*** B (unused) ***/
-
-					case SDL_CONTROLLER_BUTTON_START:
-					case SDL_CONTROLLER_BUTTON_BACK:
-						if(event.cbutton.button == SDL_CONTROLLER_BUTTON_START)
-							joy_button_states[JOYINPUT_START] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW;
-						else if(event.cbutton.button == SDL_CONTROLLER_BUTTON_BACK)
-							joy_button_states[JOYINPUT_BACK] |= KEYSTATE_HELD | KEYSTATE_HELD_NEW;
-#ifdef USE_MENU
-						last_key_scancode = SDL_SCANCODE_BACKSPACE;  /*** bring up pause menu ***/
-#else
-						last_key_scancode = SDL_SCANCODE_ESCAPE;  /*** back (pause game) ***/
-#endif
-						break;
-
-					default: break;
-				}
-				break;
 			case SDL_CONTROLLERBUTTONUP:
-				switch (event.cbutton.button)
-				{
-					case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  joy_button_states[JOYINPUT_DPAD_LEFT] &= ~KEYSTATE_HELD; break; // left
-					case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: joy_button_states[JOYINPUT_DPAD_RIGHT] &= ~KEYSTATE_HELD; break; // right
-					case SDL_CONTROLLER_BUTTON_DPAD_UP:    joy_button_states[JOYINPUT_DPAD_UP] &= ~KEYSTATE_HELD; break; // up
-					case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  joy_button_states[JOYINPUT_DPAD_DOWN] &= ~KEYSTATE_HELD; break; // down
-
-					case SDL_CONTROLLER_BUTTON_A:          joy_button_states[JOYINPUT_A] &= ~KEYSTATE_HELD; break; /*** A (down) ***/
-					case SDL_CONTROLLER_BUTTON_Y:          joy_button_states[JOYINPUT_Y] &= ~KEYSTATE_HELD; break; /*** Y (up) ***/
-					case SDL_CONTROLLER_BUTTON_X:          joy_button_states[JOYINPUT_X] &= ~KEYSTATE_HELD; break; /*** X (Shift) ***/
-					case SDL_CONTROLLER_BUTTON_B:          joy_button_states[JOYINPUT_B] &= ~KEYSTATE_HELD; break; /*** B (unused) ***/
-
-					case SDL_CONTROLLER_BUTTON_START:      joy_button_states[JOYINPUT_START] &= ~KEYSTATE_HELD; break;
-					case SDL_CONTROLLER_BUTTON_BACK:       joy_button_states[JOYINPUT_BACK] &= ~KEYSTATE_HELD; break;
-
-					default: break;
+				pad_button(event.cbutton);
+				break;
+			case SDL_JOYDEVICEREMOVED:
+				if (sdl_joystick_ && SDL_JoystickInstanceID(sdl_joystick_)==event.jdevice.which) {
+					if (using_sdl_joystick_interface) pad_removed();
+					SDL_JoystickClose(sdl_joystick_);
+					sdl_joystick_=NULL;
 				}
 				break;
 			case SDL_JOYBUTTONDOWN:
@@ -4104,7 +4065,7 @@ void process_events() {
 			case SDL_JOYAXISMOTION:
 				// Only handle the event if the joystick is incompatible with the SDL_GameController interface.
 				// (Otherwise it will interfere with the normal action of the SDL_GameController API.)
-				if (!using_sdl_joystick_interface) {
+				if (!using_sdl_joystick_interface || !sdl_joystick_ || event.jbutton.which != SDL_JoystickInstanceID(sdl_joystick_)) {
 					break;
 				}
 				if (event.type == SDL_JOYAXISMOTION) {

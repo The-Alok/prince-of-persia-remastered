@@ -19,6 +19,8 @@ The authors of this program may be contacted at https://forum.princed.org
 */
 
 #include "common.h"
+#include "statistics.h"
+#include "rewind.h"
 #include "mac_sword_table.h"
 #include "pak.h"
 
@@ -662,6 +664,7 @@ void play_seq() {
 				break;
 			}
 			case SEQ_END_LEVEL: // end level
+				stats_finish();
 				++next_level;
 #ifdef USE_REPLAY
 				// Preserve the seed in this frame, to ensure reproducibility of the replay in the next level,
@@ -1387,7 +1390,7 @@ void play_kid() {
 					current_level != 15 // no message if died on potions level
 				) {
 					text_time_remaining = text_time_total = 288;
-					display_text_bottom("Press Button to Continue");
+					display_text_bottom(continue_prompt());
 				} else {
 					text_time_remaining = text_time_total = 36;
 				}
@@ -1676,6 +1679,7 @@ int back_delta_x(int delta_x) {
 
 // seg006:108A
 void do_pickup(int obj_type) {
+	if (obj_type>=0) stats_potion();
 	pickup_obj_type = obj_type;
 	control_shift2 = CONTROL_IGNORE;
 	// erase picked up item
@@ -1946,6 +1950,7 @@ void play_death_music() {
 
 // seg006:15E8
 void on_guard_killed() {
+	stats_enemy();
 	if (current_level == 0) {
 		// demo level: after killing Guard, run out of room
 		checkpoint = 1;

@@ -4,6 +4,14 @@
 #include "pak.h"
 
 static SDL_Surface* palace_backdrop;
+// Keep only the placements after the temporary backdrop is released.
+static SDL_Rect window_rects[2];
+static int window_count, window_level, window_room;
+
+int sands_palace_windows(const SDL_Rect **windows) {
+	*windows=window_rects;
+	return window_level==current_level && window_room==drawn_room ? window_count : 0;
+}
 static byte* palace_flame_opacity;
 static SDL_Surface* palace_flames[9];
 static byte* palace_rear_masks[170];
@@ -113,9 +121,9 @@ static void palace_decor_attach_wall_decor(void) {
     SDL_Surface* blue=load_image_from_pak("SANDART",12);
     SDL_Surface* burgundy=load_image_from_pak("SANDART",13);
     const int windows[]={272,464,80,368,176,560,16};
-    int count=0;
-    for(int i=0;i<COUNT(windows) && count<2;++i)
-        count+=palace_decor_place(window,windows[i],22);
+    for(int i=0;i<COUNT(windows) && window_count<COUNT(window_rects);++i)
+        if(palace_decor_place(window,windows[i],22))
+            window_rects[window_count++]=(SDL_Rect){windows[i],22,window->w,window->h};
     const int rugs[]={73,80,448,528,176,336,16,240,560};
     for(int row=0;row<3;++row) {
         int placed=0;
@@ -174,6 +182,9 @@ void sands_draw_palace_wall_accent(int x,int y,int w,int h) {
 }
 
 void sands_begin_palace_pass(void) {
+	window_count=0;
+	window_level=current_level;
+	window_room=drawn_room;
 	sands_end_palace_pass();
 	if (!sands_is_palace_scene()) return;
 	SDL_Surface* source=load_image_from_pak("SANDART",10);

@@ -52,6 +52,21 @@ static int click(SDL_Event*e,int x,int y){memset(e,0,sizeof(*e));e->type=SDL_MOU
 static int key(SDL_Event*e,SDL_Keycode k,int mod){memset(e,0,sizeof(*e));e->type=SDL_KEYDOWN;e->key.keysym.sym=k;e->key.keysym.mod=mod;return 1;}
 int __wrap_SDL_PollEvent(SDL_Event*e) {
  const char *mode=getenv("UI_TEST_MODE"),*path=getenv("UI_TEST_DISK");
+ if(mode && !strcmp(mode,"pad")) {
+  static SDL_Joystick *pad;
+  static const int buttons[]={SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+   SDL_CONTROLLER_BUTTON_B,SDL_CONTROLLER_BUTTON_Y,SDL_CONTROLLER_BUTTON_A};
+  if(frames==1 && !pad) {
+   int i=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,SDL_CONTROLLER_AXIS_MAX,SDL_CONTROLLER_BUTTON_MAX,0);
+   pad=SDL_JoystickOpen(i);
+   if(!pad) abort();
+  }
+  if(pad && stage<10 && frames>=3+stage*2) {
+   if(SDL_JoystickSetVirtualButton(pad,buttons[stage/2],!(stage%2))) abort();
+   stage++;
+  }
+  return __real_SDL_PollEvent(e);
+ }
  if(mode && !strncmp(mode,"pack-",5)) {
   if(!strncmp(mode,"pack-fetch-",11)) {
    static int appeared;
@@ -171,11 +186,17 @@ def main():
             if expect_game:
                 text = result.read_text()
                 assert f'cwd={folder}' in text and f'arg0={folder}/prince' in text
-                expected_id = pack_id or ('dos' if mode.startswith('other') or mode == 'pack-browse' else
+                expected_id = pack_id or ('dos' if mode.startswith('other') or mode in ('pack-browse','pad') else
                                'sands_time' if mode in ('pack-install','pack-restore','skip') else 'mac_native_full')
                 assert f'arg1=graphics={expected_id}' in text, text
                 assert window_marker.exists()
             total += 1
+
+        pad = game('controller')
+        shutil.copy2(ROOT/'data/res_dos.pak', pad/'data')
+        (pad/'data/pack-manager.cfg').write_text('dos 0\n')
+        run(pad, 'pad')
+        assert (pad/'data/pack-manager.cfg').read_text() == 'dos 1\n'
 
         missing = game('missing-image')
         run(missing, 'other')

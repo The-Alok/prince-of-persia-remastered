@@ -159,7 +159,7 @@ static void ui_settings_arrows(void) {
 	/* Navigate Resume -> Settings, then step through the affected sections. */
 	reset_paused_menu(); clear_menu_controls(); draw_pause_menu();
 	menu_control_y=1;
-	for(int i=0;i<4;i++) draw_pause_menu();
+	for(int i=0;i<(enable_quicksave ? 6 : 2);i++) draw_pause_menu();
 	clear_menu_controls(); pressed_enter=true; draw_pause_menu();
 	const char* sections[]={"ui-gameplay","ui-visuals","ui-mods"};
 	for(int i=0;i<3;i++) {

@@ -13,7 +13,7 @@ done
 pkg-config --exists sdl2 SDL2_image || { echo "Install SDL2 and SDL2_image with Homebrew." >&2; exit 1; }
 
 VERSION="$(sed -n 's/^#define REMASTERED_VERSION "\([^"]*\)"/\1/p' src/config.h)"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid release version: $VERSION" >&2; exit 1; }
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]] || { echo "Invalid release version: $VERSION" >&2; exit 1; }
 OUT="${1:-$ROOT/dist}"
 mkdir -p "$OUT"
 DMG="$OUT/prince-of-persia-remastered-v${VERSION}-macos-arm64.dmg"
@@ -33,7 +33,7 @@ GAME="$CONTENTS/Resources/game"
 FRAMEWORKS="$GAME/Frameworks"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources" "$GAME/runtime" "$GAME/data" "$GAME/mods" "$GAME/replays" "$FRAMEWORKS"
 mkdir -p "$GAME/doc/images"
-cp doc/images/{gameplay-level1-mac,gameplay-mac,dos-dungeon,dos-palace,crimson-dungeon,crimson-palace,emerald-dungeon,emerald-palace,midnight-dungeon,midnight-palace,sands-dungeon,sands-palace,sands-hall,graphics-manager,welcome,launcher-type}.png doc/images/launcher-type.LICENSE "$GAME/doc/images/"
+cp doc/images/packs.gif doc/images/{gameplay-level1-mac,gameplay-mac,dos-dungeon,dos-palace,crimson-dungeon,crimson-palace,emerald-dungeon,emerald-palace,midnight-dungeon,midnight-palace,sands-dungeon,sands-palace,sands-hall,graphics-manager,welcome,launcher-type}.png doc/images/launcher-type.LICENSE "$GAME/doc/images/"
 cp prince "$GAME/prince"
 cp runtime/prince-engine "$GAME/runtime/prince-engine"
 cp SDLPoP.ini "$GAME/SDLPoP.ini"
@@ -96,8 +96,8 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>PrinceRemastered</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>${VERSION}</string>
-<key>CFBundleVersion</key><string>${VERSION}</string>
+<key>CFBundleShortVersionString</key><string>${VERSION%%-*}</string>
+<key>CFBundleVersion</key><string>${VERSION%%-*}</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSApplicationCategoryType</key><string>public.app-category.games</string>

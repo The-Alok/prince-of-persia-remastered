@@ -22,6 +22,8 @@
 #include <unistd.h>
 #endif
 
+#include "save_slots.h"
+#include "gamepad.h"
 #define W 800
 #define H 560
 #define PATH_CAP 4096
@@ -72,7 +74,10 @@ typedef struct {
     char *paths[PACK_COUNT], *prefs, *disabled[PACK_COUNT], notice[128];
     int installed[PACK_COUNT], active, selected, skip, saved_choice, page, scene, confirm, backup[PACK_COUNT], mx, my;
     SDL_Texture *canvas, *font, *pictures[PACK_COUNT*2+1];
+    SDL_GameController *pad;
+    int axis[2], file_row;
     int art_loaded;
+    int latest_slot, resume, latest_level;
     Uint8 advance[4][95];
     PackInstall install;
     SDL_Thread *transfer;
@@ -164,7 +169,7 @@ static void open_directory(Launcher *a,const char *directory) {
     char next[PATH_CAP];SDL_strlcpy(next,directory,sizeof(next));
     DIR *d=opendir(next);if(!d){SDL_strlcpy(a->browser_message,"Cannot open that folder. Choose another location.",sizeof(a->browser_message));return;}
     a->browser_message[0]=0;
-    clear_browser(a);SDL_strlcpy(a->directory,next,sizeof(a->directory));a->scroll=0;
+    clear_browser(a);SDL_strlcpy(a->directory,next,sizeof(a->directory));a->scroll=0;a->file_row=0;
     size_t len=strlen(a->directory);if(len&&a->directory[len-1]!='/')SDL_strlcat(a->directory,"/",sizeof(a->directory));
     struct dirent *entry;
     while((entry=readdir(d))&&a->count<2048) {
@@ -202,6 +207,7 @@ static void browse(Launcher *a) {
 #endif
 
 #include "launcher_packs.inc"
+#include "launcher_gamepad.inc"
 
 static void draw(Launcher *a) {
     if (a->page) {
@@ -234,6 +240,7 @@ static void draw(Launcher *a) {
         for(int i=0;i<7&&i+a->scroll<a->count;i++) {
             BrowserEntry *item=&a->files[i+a->scroll];int y=227+i*33;
             fill(r,(SDL_Rect){36,y,728,31},(SDL_Color){24,34+(i%2)*3,52+(i%2)*3,255});
+            if(a->pad && a->file_row==a->scroll+i)border(r,(SDL_Rect){36,y,728,31},amber);
             text(r,48,y+8,2,item->directory?"+":" ",item->directory?gold:green);
             char name[57];SDL_strlcpy(name,item->name,sizeof(name));text(r,72,y+8,2,name,item->directory?ink:green);
         }
@@ -241,7 +248,13 @@ static void draw(Launcher *a) {
         fill(r,(SDL_Rect){36,474,600,36},(SDL_Color){9,14,25,255});
         const char *input=a->path_input;len=strlen(input);if(len>47)input+=len-47;text(r,44,485,2,input,ink);
         button(a,(SDL_Rect){648,474,116,36},"OPEN",1,1);
-        text(r,38,529,1,a->browser_message[0]?a->browser_message:"TYPES: HFS, DSK, DC42, ISO, HQX, SIT. SCROLL OR TYPE/PASTE A PATH. ENTER OPENS. ESC CANCELS.",a->browser_message[0]?red:muted);
+        if(a->pad) {
+            char hint[128];
+            SDL_snprintf(hint,sizeof(hint),"UP/DOWN SELECT    LEFT PARENT    RIGHT HOME    %s OPEN    %s CANCEL",
+                pad_label(a->pad,SOUTH),pad_label(a->pad,EAST));
+            text(r,38,529,1,hint,gold);
+        }
+        else text(r,38,529,1,a->browser_message[0]?a->browser_message:"TYPES: HFS, DSK, DC42, ISO, HQX, SIT. SCROLL OR TYPE/PASTE A PATH. ENTER OPENS. ESC CANCELS.",a->browser_message[0]?red:muted);
     } else {
         text(r,36,116,2,"MACINTOSH CLASSIC SETUP",gold);
         led(r,49,169,a->disk_found);text(r,70,162,2,a->disk_found?"DISK IMAGE FOUND":"NO DISK IMAGE SELECTED",ink);
@@ -255,7 +268,11 @@ static void draw(Launcher *a) {
         button(a,setup_packs,"GRAPHICS PACKS",0,!a->worker);
         button(a,(SDL_Rect){36,481,224,44},"PLAY DOS CLASSIC",0,!a->worker);
         button(a,(SDL_Rect){540,476,224,54},"PLAY",1,a->ready&&!a->worker);
-        if(a->ready) {
+        if(a->pad) {
+            char help[128];
+            SDL_snprintf(help,sizeof(help),"%s BROWSE    %s DOS    %s PACKS    RIGHT PLAY",pad_label(a->pad,SOUTH),pad_label(a->pad,WEST),pad_label(a->pad,EAST));
+            text(r,38,542,1,help,gold);
+        } else if(a->ready) {
             text(r,38,532,1,"YOUR SOURCE IMAGE WAS NOT CHANGED. GRAPHICS ARE SAVED LOCALLY.",muted);
         } else {
             text(r,38,533,1,"SUPPORTED: HFS, DSK, DC42, ISO, HQX AND SIT. MACINTOSH COLOR EDITION REQUIRED.",muted);
@@ -276,6 +293,11 @@ static int launch_engine(Launcher *a,int argc,char **argv,const char *graphics) 
     char **args=calloc(argc+3,sizeof(*args));if(!args){free(engine);free(argv0);return 0;}
     args[0]=argv0;for(int i=1;i<argc;i++)args[i]=argv[i];
     char option[80];if(graphics){SDL_snprintf(option,sizeof(option),"graphics=%s",graphics);args[argc]=option;}
+    char resume[32];
+    if(graphics && a->resume) {
+        SDL_snprintf(resume,sizeof(resume),"continue=%d",a->latest_slot);
+        args[argc+1]=resume;
+    }
     int result=0;
 #ifdef _WIN32
     size_t cap=1024;for(int i=0;args[i];i++)cap+=strlen(args[i])*2+4;
@@ -340,9 +362,18 @@ int main(int argc,char **argv) {
     a.selected=SANDS;
     scan_packs(&a);
     preferences(&a);
+    scan_manual_slots(&a);
     int status=a.installed[MAC];
     a.scene=0;
     if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER)) goto cleanup;
+    if(!SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)) {
+        for(int i=0;i<SDL_NumJoysticks();i++) {
+            SDL_GameController *p=pad_open(i);
+            if(p && !a.pad) a.pad=p;
+        }
+        SDL_GameControllerUpdate();
+        if(a.pad && SDL_GameControllerGetButton(a.pad,SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) force_packs=1;
+    }
     if(a.skip && !force_packs && a.active>=0) {
         int shift=0;
 #ifdef _WIN32
@@ -364,6 +395,7 @@ int main(int argc,char **argv) {
                 SDL_Event e;
                 while(SDL_PollEvent(&e)) {
                     if(e.type==SDL_QUIT){SDL_DestroyRenderer(r);result=0;goto cleanup;}
+                    if(e.type==SDL_CONTROLLERBUTTONDOWN && e.cbutton.button==SDL_CONTROLLER_BUTTON_LEFTSHOULDER) shift=1;
                     if(e.type==SDL_KEYDOWN && (e.key.keysym.sym==SDLK_LSHIFT||e.key.keysym.sym==SDLK_RSHIFT)) shift=1;
                 }
                 shift|=(SDL_GetModState()&KMOD_SHIFT)!=0;
@@ -426,6 +458,7 @@ int main(int argc,char **argv) {
         }
         SDL_Event event;
         while(a.running&&SDL_PollEvent(&event)) {
+            if(launch_pad_event(&a,&event))continue;
             if(event.type==SDL_QUIT)a.running=0;
             if(a.page) {
                 if(event.type==SDL_MOUSEMOTION){a.mx=event.motion.x;a.my=event.motion.y;}
@@ -459,7 +492,7 @@ int main(int argc,char **argv) {
             }
 #ifndef _WIN32
             if(a.browse) {
-                if(event.type==SDL_MOUSEWHEEL){a.scroll-=event.wheel.y*3;if(a.scroll<0)a.scroll=0;int max=a.count>7?a.count-7:0;if(a.scroll>max)a.scroll=max;}
+                if(event.type==SDL_MOUSEWHEEL){a.scroll-=event.wheel.y*3;if(a.scroll<0)a.scroll=0;int max=a.count>7?a.count-7:0;if(a.scroll>max)a.scroll=max;a.file_row=a.scroll;}
                 if(event.type==SDL_TEXTINPUT)SDL_strlcat(a.path_input,event.text.text,sizeof(a.path_input));
                 if(event.type==SDL_KEYDOWN) {
                     if(event.key.keysym.sym==SDLK_RETURN)choose_path(&a);

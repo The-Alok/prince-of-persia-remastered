@@ -1,16 +1,33 @@
 # Prince of Persia Remastered
 
-An unofficial remaster built on [SDLPoP](https://github.com/NagyD/SDLPoP). Play the original adventure with six graphics styles and switch between them with **F8**.
+Play Jordan Mechner’s original adventure with six graphics styles, modern saves and optional assists. This unofficial fan project builds on [SDLPoP](https://github.com/NagyD/SDLPoP).
+
+**[Download v1.1.0](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
+
+![Dungeon and palace scenes cycling through Sands Reimagined, DOS Classic, Macintosh Classic, SNES Crimson, SNES Emerald and SNES Midnight](doc/images/packs.gif)
+
+**Press F8 to switch looks during play.** DOS Classic works offline. Install any of the five optional styles from **Graphics Packs** in the launcher.
+
+## Features
+
+- **Six graphics packs** including a native 640×400 Macintosh renderer and Sands Reimagined. Press **F7** to change filters.
+- **Five ways to play** from the original one-hour Classic run to untimed Adventure, 45-minute Hardcore, Remastered and Custom.
+- **Save and resume** with six thumbnail slots, a rolling level autosave, quicksave and Continue in supported modes.
+- **Practice difficult jumps** with optional rewind and instant retry in Remastered and Adventure.
+- **Find your way** with an explored-room map (**M**) and a guide that adapts to your current move (**F1**).
+- **Play from the couch** with controller navigation in the launcher, main menu and pause menu, remappable buttons and automatic pause on disconnect.
+- **Set the atmosphere** with torchlight, shifting shadows, dust, embers, water drops, sunbeams and directional environmental audio.
+- **Race all 14 levels** in time trials, earn medals, track personal bests and unlock 12 achievements.
 
 ## Downloads
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [v1.0.6 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.6/prince-of-persia-remastered-v1.0.6-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [v1.0.6 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.6/prince-of-persia-remastered-v1.0.6-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [v1.0.6 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.6/prince-of-persia-remastered-v1.0.6-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [v1.1.0 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.0/prince-of-persia-remastered-v1.1.0-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [v1.1.0 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.0/prince-of-persia-remastered-v1.1.0-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [v1.1.0 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.0/prince-of-persia-remastered-v1.1.0-macos-arm64.dmg) | Drag the app to Applications |
 
-[v1.0.6 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.0.6) · [v1.0.6 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.0.6/SHA256SUMS-v1.0.6.txt)
+[v1.1.0 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.0) · [v1.1.0 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.0/SHA256SUMS-v1.1.0.txt)
 
 ## Graphics packs
 
@@ -53,9 +70,132 @@ Download a `.ppr` from the [graphics library](https://prince-remastered-packs.pa
 <details>
 <summary>Controls and platform notes</summary>
 
-Use **arrows** to move, jump and crouch. Hold **Shift** to grab, step carefully or use the sword. **Esc** opens settings, **F6/F9** save and load, **F7** changes filters and **F8** cycles installed packs.
+Use **arrows** to move, jump and crouch. Hold **Shift** to grab, step carefully or use the sword. **Esc** opens the pause menu, **F6/F9** save and load, **F7** changes filters and **F8** cycles installed packs.
 
 Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `libsdl2-2.0-0 libsdl2-image-2.0-0 libssl3 curl`. The macOS app is ad hoc signed and has not been notarized.
+
+</details>
+
+## Player guide
+
+<details>
+<summary>Menus, maps, time trials, achievements and controls</summary>
+
+### Menus
+
+Choose **Play game** in the launcher to open the main menu. **New game** opens the gameplay preset picker. **Original intro** plays the classic title sequence. To start with the intro every time, turn off **Settings → General → Show main menu on launch**. The former info screen preference carries over.
+
+Navigate with arrows and Enter, a mouse, or a gamepad. Use Esc to go back. **Esc** during play shows the level, time and health. The pause menu asks before restarting the level or returning to the main menu. The original keyboard shortcuts still work directly.
+
+### How to play
+
+Choose **How to play** from the main or pause menu. During play, **F1** pauses and opens the guide. It starts on **Ledges** when falling or hanging and **Sword fighting** with a drawn sword. Otherwise it opens **Movement**. Use Left and Right, the D-pad or the clickable tabs. **Esc** or the controller Back action returns to the menu.
+
+The guide shows your current controls. When several gamepad buttons perform the same action, it shows one binding. Arrow keys and Shift remain available alongside custom keyboard controls. If you assign F1 to a gameplay action, use the pause menu to open the guide.
+
+### Exploration map
+
+Press **M** while playing or choose **Exploration map** from the pause menu. The map pauses play. Press **M** again to resume or **Esc** to go back. When the route extends beyond the neighboring rooms, press **Enter** or the controller Select button to switch between **Nearby** and **Overview**.
+
+The gold diamond marks your approximate position. Teal lines connect rooms you have traveled between. They show your route, even if a gate has since closed. The map shows only rooms you have entered on this level and omits guards, items and trap markers.
+
+Discoveries survive level retries and rewind. Starting a new level clears the map. Manual slots, quicksaves and level autosaves restore the discoveries from the moment of the save. Older saves start with only your current room marked. The map is unavailable during replay playback and recording.
+
+### Time trials
+
+Choose **Time trials** from the main menu to race any of the 14 original levels. Use the arrow keys, D-pad or mouse to choose a level. The selector shows your best time and the gold, silver and bronze targets. Meet or beat a target to earn its medal. The targets are provisional pending playtesting.
+
+Each attempt starts with three health points and the usual equipment for the level. Trials use the Adventure movement rules. The stopwatch counts simulation time, including the slower combat frames. Loading, pauses, cutscenes and waiting after death do not add time. **F4** restarts from the level entrance at any time. On a controller, use **Pause → Retry trial** or the assigned Retry button.
+
+After finishing, compare your time with your previous best and choose **Retry** or **Choose level**. You can also switch levels from pause. Trial times are saved separately in `PPR-TRIALS.DAT`. Trials leave campaign slots, statistics and achievements untouched. Saves, rewind, checkpoints and level skips are disabled during attempts.
+
+### Statistics
+
+Open **Statistics** from the main or pause menu. Use Left and Right, the D-pad or the tabs to switch pages.
+
+- **Lifetime totals** shows active play time, unique rooms explored, level clears, enemies defeated, potions collected and deaths. Revisiting the same room in a level counts once. Repeating other actions after a retry, load or rewind adds to the totals.
+- **Level records** shows the number of rooms visited and your fastest full clear for each of the 14 levels. A dash means no eligible time yet. Start at the beginning of the level and finish without loading, rewinding or using a checkpoint start. Skipping a level does not count as a clear.
+
+Time follows the game's simulation speed, including slower combat ticks. Pausing, cutscenes and waiting after death add no time. Demos, cheats, replay playback and recording are excluded.
+
+Tracking starts with this build. The game saves `PPR-STATS.DAT` alongside your saves, separately from individual slots. All presets share records for the same levelset. Custom levelsets have separate records. If a file is damaged or incompatible, the game leaves it untouched and displays a warning.
+
+### Achievements
+
+Choose **Statistics → Achievements** from the main or pause menu. Press **Enter** twice from Lifetime totals to reach the gallery. Browse the 12 badges with the arrow keys, D-pad or mouse. Three secret badges reveal their names and requirements once earned.
+
+Progress comes from your existing statistics for this levelset. Earned badges appear in colour. New unlocks briefly appear opposite the player during gameplay. Turn off **Settings → General → Achievement alerts** to keep earning badges silently.
+
+### Gamepad
+
+Open **Settings → Gamepad**. Move up or down to choose a button and left or right to change its action. You can assign the same action to multiple buttons. The last row restores the defaults. The D-pad, Start and menu controls stay fixed.
+
+| Control | Xbox / generic | PlayStation | Switch |
+| --- | --- | --- | --- |
+| Select in menus / crouch in game | A | Cross | B |
+| Back in menus | B | Circle | A |
+| Continue in launcher / grab in game | X | Square | Y |
+| Toggle skip launcher / jump in game | Y | Triangle | X |
+| Switch launcher tabs | LB / RB | L1 / R1 | L / R |
+| Grab in game | LT / RT | L2 / R2 | ZL / ZR |
+
+Hold the left shoulder button at startup to reopen a skipped launcher. Use the D-pad or left stick to navigate. In Graphics Packs, up and down choose a pack and left and right change the preview. The Windows file picker for optional Macintosh imports may need a mouse or keyboard.
+
+During play, press Start to pause. Disconnecting the active gamepad opens the pause menu. Reconnect and press a direction or use the keyboard to resume. SDL identifies the controller family for on-screen labels. Unrecognized layouts use Xbox labels.
+
+### Gameplay presets
+
+| Preset | Clock | Rules |
+| --- | --- | --- |
+| Classic | 60 minutes | Original behavior. Ctrl+G saves progress on eligible levels. Ctrl+L from the main menu restores it. |
+| Remastered | 60 minutes | Recommended. Selected fixes, original movement, manual saves, quicksaves and level autosaves. Uses your quickload penalty preference. |
+| Adventure | No deadline | Counts elapsed time. Remastered saves and fixes, with no quickload penalty. |
+| Hardcore | 45 minutes | Remastered fixes. No saves, loads or level skips. Level retries are allowed. |
+| Custom | Your choice | Uses your existing Gameplay and Mods settings. |
+
+To change the rules, start a new game. The four named presets leave your Custom settings intact. Graphics packs are independent. Modded levelsets start with their own rules and skip the picker.
+
+Remastered and Adventure share **one rolling autosave**. Starting another run in either mode replaces it. Save to a manual slot first to keep an older run. Loading a save or retrying a level leaves the autosave alone.
+
+### Rewind and instant retry
+
+In **Remastered** or **Adventure**, turn on **Settings → General → Rewind and instant retry** with the right arrow. This option defaults to off.
+
+- Press **F5** or choose **Rewind** from the pause menu to go back up to five seconds of game time. Press again to go further back, up to about 15 seconds in total. The clock, health and room state go back together.
+- After death, press **F4** to skip the wait and restart at the usual level start or checkpoint. F4 has no effect while alive. You can also rewind during the death countdown.
+- Assign either action in **Settings → Gamepad**. Both start unassigned.
+
+Rewind keeps recent play in memory. Resuming from an earlier moment discards the later history. Loading a save, retrying, changing levels or turning the option off clears it. Rewind never overwrites your saves. Assists are unavailable in Classic, Hardcore, Custom, replay playback and recording.
+
+</details>
+
+<details>
+<summary>Save slots, sound and lighting</summary>
+
+### Manual saves
+
+Press **Esc → Save Game** and choose one of six slots. Each preview shows the room, level, health and time left. Select an occupied slot twice to replace it. **Esc** cancels confirmation.
+
+Use **Esc → Load Game** to restore a slot, including its clock. On the launcher's **Play** tab, **Continue** (C) resumes the newest readable manual save or level autosave from the original campaign. Hold **Shift** during startup if you normally skip the launcher.
+
+In Custom, manual slots share the **Enable quicksave** setting. **F6/F9** use a separate quicksave. Older untagged saves use Custom rules. Manual slots are unavailable while recording or playing a replay. Custom levelsets have their own in-game slots.
+
+### Environmental audio
+
+In **Settings → General**, turn on **Enable sound** and set **Environmental audio** to **Low**, **Medium** or **High**. It defaults to **Off**. Music has its own switch. The INI setting is `ambience_volume` in the same section as `enable_music`.
+
+Try Medium with headphones in the first room. The torches crackle on the left and a drop lands on the right. Enable **Drips and sunbeams** under Visuals to see the splash. The dungeon air gives way to a softer breeze in the palace. Pausing or muting the game silences the ambience.
+
+### Room lighting and particles
+
+Open **Settings → Visuals** and press Right on the effect you want. All four default to off and work independently.
+
+- **Ambient lighting** adds cool dungeon shadows under platforms and along walls, with warmer daylight in palace rooms. Shadows update when loose floors fall.
+- **Warm torchlight** adds a soft amber glow around visible torches. Combine it with Ambient lighting to soften nearby shadows.
+- **Dust and embers** adds drifting dust in open spaces and small sparks rising from lit torches. Pause the game to freeze the particles. Try the two torches in the first room of Level 1.
+- **Drips and sunbeams** adds occasional drops below dungeon ceilings and soft shafts of sunlight through palace windows. Watch the lower right of the first room in Level 1 for a splash, or the two windows in Level 4 for sunlight.
+
+For a steady glow, turn **Flashing enabled** off. The original flame animation continues. **Torch shadows enabled** separately darkens areas away from torches. Leave it off to preserve the original brightness elsewhere.
 
 </details>
 

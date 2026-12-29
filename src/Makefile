@@ -54,3 +54,26 @@ mac_archive.o: third_party/libxad/stuffit.inc third_party/libxad/compress.inc
 launcher.o: launcher_packs.inc pack_catalog.h pack_install.h
 pack_install.o: pack_install.h pack_downloads.inc
 pak.o: pack_catalog.h
+
+seg000.o: save_slots.inc
+menu.o: slot_menu.inc
+menu.o: remastered_menu.inc move_guide.inc
+menu.o: presets.inc
+menu.o seg000.o seg003.o launcher.o: presets.h save_slots.h
+menu.o seg000.o seg009.o launcher.o: gamepad.h
+seg009.o: gamepad.inc
+menu.o: gamepad_menu.inc
+launcher.o: launcher_gamepad.inc
+seg000.o seg003.o seg006.o seg009.o menu.o: rewind.h
+seg000.o: rewind.inc
+menu.o seg000.o seg003.o: exploration.h
+seg000.o: exploration.inc statistics.inc achievements.inc
+seg009.o: statistics.h
+menu.o seg000.o seg003.o seg006.o: statistics.h
+seg000.o seg003.o seg008.o seg009.o menu.o: trials.h
+seg000.o: trials.inc
+menu.o: trial_menu.inc
+menu.o: statistics_menu.inc achievement_menu.inc
+menu.o: map_menu.inc
+seg009.o: ambience.inc
+lighting.o: ambient_lighting.inc room_particles.inc room_weather.inc

@@ -19,7 +19,14 @@ The authors of this program may be contacted at https://forum.princed.org
 */
 
 #include "common.h"
+#include "statistics.h"
+#include "trials.h"
+#include "rewind.h"
+#include "exploration.h"
 #include "pak.h"
+#include "save_slots.h"
+#include "gamepad.h"
+#include "presets.inc"
 #include "video_filters.h"
 
 #ifdef USE_MENU
@@ -67,10 +74,17 @@ struct pause_menu_item_type {
 enum pause_menu_item_ids {
 	PAUSE_MENU_RESUME,
 	PAUSE_MENU_CHEATS,
+	PAUSE_MENU_MANUAL_SAVE,
+	PAUSE_MENU_MANUAL_LOAD,
 	PAUSE_MENU_SAVE_GAME,
 	PAUSE_MENU_LOAD_GAME,
+	PAUSE_MENU_REWIND,
 	PAUSE_MENU_RESTART_LEVEL,
+	PAUSE_MENU_TRIAL_LEVELS,
 	PAUSE_MENU_SETTINGS,
+	PAUSE_MENU_GUIDE,
+	PAUSE_MENU_MAP,
+	PAUSE_MENU_STATS,
 	PAUSE_MENU_RESTART_GAME,
 	PAUSE_MENU_QUIT_GAME,
 	SETTINGS_MENU_GENERAL,
@@ -80,20 +94,44 @@ enum pause_menu_item_ids {
 	SETTINGS_MENU_LEVEL_CUSTOMIZATION,
 	SETTINGS_MENU_BACK,
 	SETTINGS_MENU_CONTROLS,
+	SETTINGS_MENU_GAMEPAD,
 };
+static int pad_row;
+enum { MENU_GUIDE=6, MENU_MAP, MENU_STATS, MENU_TRIALS, MENU_TRIAL_RESULT };
+static bool map_requested,map_closeup;
+static bool guide_requested;
+static void open_move_guide(void);
+static void open_statistics(void);
+
+void pause_for_map(void) {
+	map_requested=true;
+	is_paused=is_menu_shown=1;
+}
+
+void pause_for_guide(void) {
+	guide_requested=true;
+	is_paused=is_menu_shown=1;
+}
 
 pause_menu_item_type pause_menu_items[] = {
-		{.id = PAUSE_MENU_RESUME,        .text = "RESUME"},
+		{.id = PAUSE_MENU_RESUME,        .text = "Resume"},
 		// TODO: Add a cheats menu, where you can choose a cheat from a list?
 		/*{.id = PAUSE_MENU_CHEATS,        .text = "CHEATS", .required = &cheats_enabled},*/
 #ifdef USE_QUICKSAVE // TODO: If quicksave is disabled, show regular save/load instead?
-		{.id = PAUSE_MENU_SAVE_GAME,     .text = "QUICKSAVE (F6)"},
-		{.id = PAUSE_MENU_LOAD_GAME,     .text = "QUICKLOAD (F9)"},
+		{.id = PAUSE_MENU_MANUAL_SAVE,   .text = "Save game", .required = &enable_quicksave},
+		{.id = PAUSE_MENU_MANUAL_LOAD,   .text = "Load game", .required = &enable_quicksave},
+		{.id = PAUSE_MENU_SAVE_GAME,     .text = "Quicksave  (F6)", .required = &enable_quicksave},
+		{.id = PAUSE_MENU_LOAD_GAME,     .text = "Quickload  (F9)", .required = &enable_quicksave},
 #endif
-		{.id = PAUSE_MENU_RESTART_LEVEL, .text = "RESTART LEVEL"},
-		{.id = PAUSE_MENU_SETTINGS,      .text = "SETTINGS"},
-		{.id = PAUSE_MENU_RESTART_GAME,  .text = "RESTART GAME"},
-		{.id = PAUSE_MENU_QUIT_GAME,     .text = "QUIT GAME"},
+		{.id = PAUSE_MENU_REWIND,        .text = "Rewind  (F5)"},
+		{.id = PAUSE_MENU_RESTART_LEVEL, .text = "Restart level"},
+		{.id = PAUSE_MENU_TRIAL_LEVELS,  .text = "Choose level"},
+		{.id = PAUSE_MENU_SETTINGS,      .text = "Settings"},
+		{.id = PAUSE_MENU_GUIDE,        .text = "How to play  (F1)"},
+		{.id = PAUSE_MENU_MAP,          .text = "Exploration map  (M)"},
+		{.id = PAUSE_MENU_STATS,        .text = "Statistics"},
+		{.id = PAUSE_MENU_RESTART_GAME,  .text = "Main menu"},
+		{.id = PAUSE_MENU_QUIT_GAME,     .text = "Quit game"},
 };
 
 int hovering_pause_menu_item = PAUSE_MENU_RESUME;
@@ -105,11 +143,16 @@ int current_dialog_box;
 const char* current_dialog_text;
 word menu_current_level = 1;
 bool need_close_menu;
+static bool home_intro;
+static bool home;
+static void find_latest(void);
 
 enum menu_dialog_ids {
 	DIALOG_NONE,
 	DIALOG_RESTORE_DEFAULT_SETTINGS,
 	DIALOG_CONFIRM_QUIT,
+	DIALOG_LEAVE_GAME,
+	DIALOG_RESTART_LEVEL,
 	DIALOG_SELECT_LEVEL,
 };
 
@@ -119,6 +162,7 @@ pause_menu_item_type settings_menu_items[] = {
 		{.id = SETTINGS_MENU_VISUALS, .text = "VISUALS"},
 		{.id = SETTINGS_MENU_MODS, .text = "MODS"},
 		{.id = SETTINGS_MENU_CONTROLS, .text = "CONTROLS"},
+		{.id = SETTINGS_MENU_GAMEPAD, .text = "GAMEPAD"},
 		{.id = SETTINGS_MENU_BACK, .text = "BACK"},
 };
 int active_settings_subsection = 0;
@@ -147,9 +191,12 @@ enum menu_setting_number_type_ids {
 enum setting_ids {
 	SETTING_RESET_ALL_SETTINGS,
 	SETTING_SHOW_MENU_ON_PAUSE,
+	SETTING_ENABLE_TIME_ASSISTS,
 	SETTING_ENABLE_INFO_SCREEN,
 	SETTING_ENABLE_SOUND,
 	SETTING_ENABLE_MUSIC,
+	SETTING_AMBIENCE_VOLUME,
+	SETTING_ACHIEVEMENT_ALERTS,
 	SETTING_ENABLE_CONTROLLER_RUMBLE,
 	SETTING_JOYSTICK_THRESHOLD,
 	SETTING_JOYSTICK_ONLY_HORIZONTAL,
@@ -162,6 +209,10 @@ enum setting_ids {
 	SETTING_ENABLE_FADE,
 	SETTING_ENABLE_FLASH,
 	SETTING_ENABLE_LIGHTING,
+	SETTING_WARM_TORCHLIGHT,
+	SETTING_AMBIENT_LIGHTING,
+	SETTING_DUST_AND_EMBERS,
+	SETTING_DRIPS_AND_SUNBEAMS,
 	SETTING_ENABLE_CHEATS,
 	SETTING_ENABLE_COPYPROT,
 	SETTING_ENABLE_QUICKSAVE,
@@ -330,20 +381,31 @@ typedef struct setting_type {
 	names_list_type* names_list;
 } setting_type;
 
+NAMES_LIST(ambience_labels, {"Off", "Low", "Medium", "High"});
 setting_type general_settings[] = {
 		{.id = SETTING_SHOW_MENU_ON_PAUSE, .style = SETTING_STYLE_TOGGLE, .linked = &enable_pause_menu,
 				.text = "Enable pause menu",
 				.explanation = "Show the in-game menu when you pause the game.\n"
 						"If disabled, you can still bring up the menu by pressing Backspace."},
 		{.id = SETTING_ENABLE_INFO_SCREEN, .style = SETTING_STYLE_TOGGLE, .linked = &enable_info_screen,
-				.text = "Display info screen on launch",
-				.explanation = "Display the Prince of Persia Remastered information screen when the game starts."},
+				.text = "Show main menu on launch",
+				.explanation = "Open the main menu on startup. Disable to start with the original intro."},
+		{.id = SETTING_ENABLE_TIME_ASSISTS, .style = SETTING_STYLE_TOGGLE, .linked = &enable_time_assists,
+				.text = "Rewind and instant retry",
+				.explanation = "Remastered and Adventure only.\nF5 rewinds up to 5 seconds.\nF4 retries after death."},
 		{.id = SETTING_ENABLE_SOUND, .style = SETTING_STYLE_TOGGLE, .linked = &is_sound_on,
 				.text = "Enable sound",
 				.explanation = "Turn sound on or off."},
 		{.id = SETTING_ENABLE_MUSIC, .style = SETTING_STYLE_TOGGLE, .linked = &enable_music,
 				.text = "Enable music",
 				.explanation = "Turn music on or off."},
+		{.id = SETTING_AMBIENCE_VOLUME, .style = SETTING_STYLE_NUMBER, .number_type = SETTING_BYTE,
+				.linked = &ambience_volume, .max = 3, .names_list = &ambience_labels_list,
+				.text = "Environmental audio",
+				.explanation = "Room ambience, torches and water.\nRequires sound enabled."},
+		{.id = SETTING_ACHIEVEMENT_ALERTS, .style = SETTING_STYLE_TOGGLE, .linked = &achievement_alerts,
+				.text = "Achievement alerts",
+				.explanation = "Show a notice when a badge unlocks.\nBadges still count when off."},
 		{.id = SETTING_ENABLE_CONTROLLER_RUMBLE, .style = SETTING_STYLE_TOGGLE, .linked = &enable_controller_rumble,
 				.text = "Enable controller rumble",
 				.explanation = "If using a controller with a rumble motor, provide haptic feedback when the kid is hurt."},
@@ -410,6 +472,18 @@ setting_type visuals_settings[] = {
 				.explanation = "Turn flashing on or off."},
 #endif
 #ifdef USE_LIGHTING
+		{.id = SETTING_WARM_TORCHLIGHT, .style = SETTING_STYLE_TOGGLE, .linked = &warm_torchlight,
+				.text = "Warm torchlight",
+				.explanation = "Add a warm glow around torches.\nTurn flashing off for steady light."},
+		{.id = SETTING_AMBIENT_LIGHTING, .style = SETTING_STYLE_TOGGLE, .linked = &ambient_lighting,
+				.text = "Ambient lighting",
+				.explanation = "Cool shadows in dungeons.\nWarm daylight in palaces."},
+		{.id = SETTING_DUST_AND_EMBERS, .style = SETTING_STYLE_TOGGLE, .linked = &dust_and_embers,
+				.text = "Dust and embers",
+				.explanation = "Show drifting dust and sparks\nabove burning torches."},
+		{.id = SETTING_DRIPS_AND_SUNBEAMS, .style = SETTING_STYLE_TOGGLE, .linked = &drips_and_sunbeams,
+				.text = "Drips and sunbeams",
+				.explanation = "Water drips in dungeons.\nSunbeams through palace windows."},
 		{.id = SETTING_ENABLE_LIGHTING, .style = SETTING_STYLE_TOGGLE, .linked = &enable_lighting,
 				.text = "Torch shadows enabled",
 				.explanation = "Darken those parts of the screen which are not near a torch."},
@@ -1273,6 +1347,10 @@ void reset_paused_menu(void) {
 	hovering_pause_menu_item = PAUSE_MENU_RESUME;
 }
 
+#ifdef USE_QUICKSAVE
+#include "slot_menu.inc"
+#endif
+
 void pause_menu_clicked(pause_menu_item_type* item) {
 	//printf("Clicked option %s\n", item->text);
 	play_menu_sound(sound_22_loose_shake_3);
@@ -1281,29 +1359,60 @@ void pause_menu_clicked(pause_menu_item_type* item) {
 		case PAUSE_MENU_RESUME:
 			need_close_menu = true;
 			break;
+#ifdef USE_QUICKSAVE
+		case PAUSE_MENU_MANUAL_SAVE:
+		case PAUSE_MENU_MANUAL_LOAD:
+			open_slots(item->id == PAUSE_MENU_MANUAL_SAVE);
+			break;
+#endif
 		case PAUSE_MENU_SAVE_GAME:
-			// TODO: Manual save games?
 			if (Kid.alive < 0) need_quick_save = 1;
 			need_close_menu = true;
 			break;
 		case PAUSE_MENU_LOAD_GAME:
-			// TODO: Manual save games?
 			need_quick_load = 1;
 			need_close_menu = true;
 			stop_sounds();
 			break;
+		case PAUSE_MENU_REWIND:
+			rewind_request();
+			need_close_menu = true;
+			break;
+		case PAUSE_MENU_TRIAL_LEVELS:
+			trial_picker_requested=true;
+			last_key_scancode=SDL_SCANCODE_R | WITH_CTRL;
+			break;
 		case PAUSE_MENU_RESTART_LEVEL:
-			last_key_scancode = SDL_SCANCODE_A | WITH_CTRL;
+			if (trial_level) {
+				stop_sounds();
+				is_restart_level=need_close_menu=true;
+				break;
+			}
+			current_dialog_box = DIALOG_RESTART_LEVEL;
+			current_dialog_text = "Restart this level?";
 			break;
 		case PAUSE_MENU_SETTINGS:
 			drawn_menu = 1;
 			hovering_pause_menu_item = SETTINGS_MENU_GENERAL;
+			next_pause_menu_item = settings_menu_items[0].next;
+			previous_pause_menu_item = settings_menu_items[0].previous;
 			highlighted_settings_subsection = SETTINGS_MENU_GENERAL;
 			active_settings_subsection = 0;
 			controlled_area = 0;
 			break;
+		case PAUSE_MENU_STATS:
+			open_statistics();
+			break;
+		case PAUSE_MENU_MAP:
+			map_closeup=false;
+			drawn_menu=MENU_MAP;
+			break;
+		case PAUSE_MENU_GUIDE:
+			open_move_guide();
+			break;
 		case PAUSE_MENU_RESTART_GAME:
-			last_key_scancode = SDL_SCANCODE_R | WITH_CTRL;
+			current_dialog_box = DIALOG_LEAVE_GAME;
+			current_dialog_text = "Leave game? Unsaved progress will be lost.";
 			break;
 		case PAUSE_MENU_QUIT_GAME:
 			current_dialog_box = DIALOG_CONFIRM_QUIT;
@@ -1316,7 +1425,12 @@ void pause_menu_clicked(pause_menu_item_type* item) {
 		case SETTINGS_MENU_CONTROLS:
 			enter_settings_subsection(item->id);
 			break;
+		case SETTINGS_MENU_GAMEPAD:
+			drawn_menu=5;
+			pad_row=0;
+			break;
 		case SETTINGS_MENU_BACK:
+			if (home) find_latest();
 			reset_paused_menu();
 			hovering_pause_menu_item = PAUSE_MENU_SETTINGS;
 			break;
@@ -1378,36 +1492,14 @@ void draw_pause_menu_item(pause_menu_item_type* item, rect_type* parent, int* y_
 
 }
 
+bool were_settings_changed;
+#include "remastered_menu.inc"
+#include "map_menu.inc"
+
 void draw_pause_menu(void) {
-	pause_menu_alpha = 120;
-	draw_rect_with_alpha(&screen_rect, color_0_black, pause_menu_alpha);
-	draw_rect_with_alpha(bottom_text_rect(), color_0_black, 0); // Transparent so that the text "GAME PAUSED" is visible.
-	rect_type pause_rect_outer = {0, 110, 192, 210};
-	rect_type pause_rect_inner;
-	shrink2_rect(&pause_rect_inner, &pause_rect_outer, 5, 5);
-
-	if (!have_mouse_input) {
-		if (menu_control_y == 1) {
-			play_menu_sound(sound_21_loose_shake_2);
-			hovering_pause_menu_item = next_pause_menu_item->id;
-		} else if (menu_control_y == -1) {
-			play_menu_sound(sound_21_loose_shake_2);
-			hovering_pause_menu_item = previous_pause_menu_item->id;
-		}
-	}
-
-	int y_offset = 50;
-	for (int i = 0; i < COUNT(pause_menu_items); ++i) {
-		draw_pause_menu_item(&pause_menu_items[i], &pause_rect_inner, &y_offset, color_15_brightwhite);
-	}
-	char shortcuts[128];
-	const char *pack = num_available_paks ? available_paks[graphics_pack_index].name : "Default";
-	snprintf(shortcuts, sizeof(shortcuts), "F7 Shader: %s\nF8 Graphics: %s", video_filter_name(), pack);
-	rect_type shortcut_rect = {159, 4, 187, 316};
-	show_text_with_color(&shortcut_rect, halign_center, valign_top, shortcuts, color_7_lightgray);
+	draw_root_menu();
 }
 
-bool were_settings_changed;
 
 void turn_setting_on_off(int setting_id, byte new_state, void* linked) {
 	were_settings_changed = true;
@@ -1416,6 +1508,10 @@ void turn_setting_on_off(int setting_id, byte new_state, void* linked) {
 			if (linked != NULL) {
 				*(byte*)(linked) = new_state;
 			}
+			break;
+		case SETTING_ENABLE_TIME_ASSISTS:
+			enable_time_assists=new_state;
+			rewind_reset();
 			break;
 		case SETTING_FULLSCREEN:
 			start_fullscreen = new_state;
@@ -1558,7 +1654,17 @@ void decrease_setting(setting_type* setting, int old_value) {
 }
 
 
+static bool preset_locks(setting_type* setting) {
+	return active_mode != MODE_CUSTOM && (active_settings_subsection == SETTINGS_MENU_GAMEPLAY ||
+	    active_settings_subsection == SETTINGS_MENU_MODS || setting->id == SETTING_RESET_ALL_SETTINGS);
+}
+
 void draw_setting_explanation(setting_type* setting) {
+	if (preset_locks(setting)) {
+		show_text_with_color(&explanation_rect, halign_center, valign_top,
+			"Preset rules are fixed for this run.\nChoose Custom under New game to edit them.", color_7_lightgray);
+		return;
+	}
 	show_text_with_color(&explanation_rect, halign_center, valign_top, setting->explanation, color_7_lightgray);
 }
 
@@ -1647,10 +1753,9 @@ void draw_setting(setting_type* setting, rect_type* parent, int* y_offset, int i
 		draw_setting_explanation(setting);
 	}
 
-	bool disabled = false;
-	if (setting->required != NULL) {
-		disabled = !(*(byte*)setting->required);
-	}
+	bool disabled = setting->required && !*(byte*)setting->required;
+	if (preset_locks(setting))
+		disabled = true;
 	if (disabled) {
 		text_color = color_7_lightgray;
 	}
@@ -1741,7 +1846,7 @@ void draw_setting(setting_type* setting, rect_type* parent, int* y_offset, int i
 
 	} else {
 		// show text only
-		if (highlighted_setting_id == setting->id && (setting->required == NULL || *(sbyte*)setting->required != 0)) {
+		if (!disabled && highlighted_setting_id == setting->id) {
 			if (pressed_enter || (mouse_clicked && is_mouse_over_rect(&setting_box))) {
 				if (setting->id == SETTING_RESET_ALL_SETTINGS) {
 					play_menu_sound(sound_22_loose_shake_3);
@@ -1964,6 +2069,9 @@ void confirmation_dialog_result(int which_dialog, int button) {
 			play_menu_sound(sound_10_sword_vs_sword);
 			were_settings_changed = true;
 			set_options_to_default();
+			reset_pad_map();
+			enable_time_assists=0;
+			rewind_reset();
 			turn_setting_on_off(SETTING_USE_INTEGER_SCALING, use_integer_scaling, NULL);
 #ifdef USE_LIGHTING
 			turn_setting_on_off(SETTING_ENABLE_LIGHTING, enable_lighting, NULL);
@@ -1971,6 +2079,8 @@ void confirmation_dialog_result(int which_dialog, int button) {
 			apply_aspect_ratio();
 			turn_sound_on_off((is_sound_on != 0) * 15);
 			turn_music_on_off(enable_music);
+		} else if (which_dialog == DIALOG_LEAVE_GAME || which_dialog == DIALOG_RESTART_LEVEL) {
+			last_key_scancode = (which_dialog == DIALOG_LEAVE_GAME ? SDL_SCANCODE_R : SDL_SCANCODE_A) | WITH_CTRL;
 		} else if (which_dialog == DIALOG_CONFIRM_QUIT) {
 			last_key_scancode = SDL_SCANCODE_Q | WITH_CTRL;
 			key_test_quit();
@@ -1980,13 +2090,11 @@ void confirmation_dialog_result(int which_dialog, int button) {
 	}
 }
 
-rect_type cancel_text_rect = {104, 162,  118,  212};
 rect_type cancel_highlight_rect = {103, 162,  116,  212};
-rect_type ok_text_rect = {104, 108,  118,  158};
 rect_type ok_highlight_rect = {103, 108,  116,  158};
 
 void draw_confirmation_dialog(int which_dialog, const char* text) {
-	int highlighted_button = DIALOG_BUTTON_OK;
+	int highlighted_button = DIALOG_BUTTON_CANCEL;
 	int old_highlighted_button = -1;
 	for (;;) {
 		process_events();
@@ -2010,38 +2118,24 @@ void draw_confirmation_dialog(int which_dialog, const char* text) {
 			highlighted_button = DIALOG_BUTTON_OK;
 		} else if (menu_control_x > 0) {
 			highlighted_button = DIALOG_BUTTON_CANCEL;
-		} else if (mouse_clicked || pressed_enter) {
+		} else if (pressed_enter || (mouse_clicked && (is_mouse_over_rect(&ok_highlight_rect) ||
+		           is_mouse_over_rect(&cancel_highlight_rect)))) {
 			confirmation_dialog_result(which_dialog, highlighted_button);
 			break;
 		}
 
 		if (highlighted_button != old_highlighted_button) {
 			old_highlighted_button = highlighted_button;
-			// Need to redraw the dialog box.
-			uint32_t clear_color = SDL_MapRGBA(current_target_surface->format, 0, 0, 0, 255);
-			SDL_FillRect(overlay_surface, NULL, clear_color);
-			draw_rect(&copyprot_dialog->peel_rect, color_0_black);
-			dialog_method_2_frame(copyprot_dialog);
-			rect_type rect;
-			shrink2_rect(&rect, &copyprot_dialog->text_rect, 2, 1);
-			rect.bottom -= 14;
-			show_text_with_color(&rect, halign_center, valign_middle, text, color_15_brightwhite);
+			paint(0,0,640,400,NAVY);
+			paint(90,118,460,162,PANEL);
+			paint(90,118,460,2,GOLD);
+			caption(320,169,UI_BODY,IVORY,text,true);
+			bool ok = highlighted_button == DIALOG_BUTTON_OK;
+			paint(ok ? 216 : 324,206,100,26,0x303044);
+			paint(ok ? 216 : 324,231,100,2,GOLD);
+			caption(266,219,UI_BOLD,ok ? GOLD : MUTED,"OK",true);
+			caption(374,219,UI_BOLD,ok ? MUTED : GOLD,"Cancel",true);
 			clear_kbd_buf();
-
-			rect_type* highlight_rect;
-			int ok_text_color, cancel_text_color;
-			if (highlighted_button == DIALOG_BUTTON_OK) {
-				highlight_rect = &ok_highlight_rect;
-				ok_text_color = color_15_brightwhite;
-				cancel_text_color = color_7_lightgray;
-			} else {
-				highlight_rect = &cancel_highlight_rect;
-				ok_text_color = color_7_lightgray;
-				cancel_text_color = color_15_brightwhite;
-			}
-			draw_rect(highlight_rect, color_8_darkgray);
-			show_text_with_color(&ok_text_rect, halign_center, valign_middle, "OK", ok_text_color);
-			show_text_with_color(&cancel_text_rect, halign_center, valign_middle, "Cancel", cancel_text_color);
 			update_screen();
 		}
 
@@ -2112,15 +2206,31 @@ void draw_select_level_dialog(void) {
 int need_full_menu_redraw_count;
 
 void draw_menu() {
+	stats_flush();
+	joy_button_states[JOYINPUT_A]=joy_button_states[JOYINPUT_B]=0;
 	escape_key_suppressed = (key_states[SDL_SCANCODE_BACKSPACE] & KEYSTATE_HELD || key_states[SDL_SCANCODE_ESCAPE] & KEYSTATE_HELD);
 	surface_type* saved_target_surface = current_target_surface;
 	current_target_surface = overlay_surface;
 
+	Uint32 last_sky = SDL_GetTicks();
 	need_close_menu = false;
 	while (!need_close_menu) {
 		clear_menu_controls();
 		process_events();
-		if (process_key() != 0) {
+		if (home) {
+			int key = key_test_quit();
+			if (key == SDL_SCANCODE_TAB || key == (SDL_SCANCODE_TAB | WITH_CTRL) || key == (SDL_SCANCODE_L | WITH_CTRL)) {
+				last_key_scancode = key;
+				home_intro = true;
+				break;
+			}
+			if (key == SDL_SCANCODE_F9 && enable_quicksave) {
+				need_quick_load = 1;
+				break;
+			}
+			if (!(key & WITH_CTRL)) key_test_paused_menu(key);
+			if (need_close_menu) break;
+		} else if (process_key() != 0) {
 			break; // Menu was forcefully closed, for example by pressing Ctrl+A.
 		}
 		process_additional_menu_input();
@@ -2132,6 +2242,7 @@ void draw_menu() {
 				draw_confirmation_dialog(current_dialog_box, current_dialog_text);
 			}
 			current_dialog_box = DIALOG_NONE;
+			need_full_menu_redraw_count = 2;
 			clear_menu_controls();
 		}
 
@@ -2139,18 +2250,50 @@ void draw_menu() {
 			is_menu_shown = -1; // reset the menu if the menu is drawn for the first time
 			need_full_menu_redraw_count = 2;
 			reset_paused_menu();
+			if (home && trial_picker_requested) {
+				trial_picker_requested=false;
+				home_index=HOME_TRIALS;
+				choose_home(HOME_TRIALS);
+			} else if (trial_showing_result) drawn_menu=MENU_TRIAL_RESULT;
+			if (map_requested) {
+				map_requested=false;
+				map_closeup=false;
+				if (map_available()) drawn_menu=MENU_MAP;
+			}
+			if (guide_requested) {
+				guide_requested=false;
+				open_move_guide();
+			}
 		}
 		if (menu_control_back == 1) {
 			play_menu_sound(sound_22_loose_shake_3);
-			if (drawn_menu == 1) {
+#ifdef USE_QUICKSAVE
+			if (drawn_menu == 2) {
+				if (confirm_card >= 0) confirm_card = -1;
+				else {
+					reset_paused_menu();
+					hovering_pause_menu_item = saving_game ? PAUSE_MENU_MANUAL_SAVE : PAUSE_MENU_MANUAL_LOAD;
+				}
+			} else
+#endif
+			if (drawn_menu == MENU_TRIALS || drawn_menu == MENU_STATS || drawn_menu == MENU_GUIDE || drawn_menu == MENU_MAP) {
+				drawn_menu=0;
+			} else if (drawn_menu == 5) {
+				drawn_menu=1;
+				hovering_pause_menu_item=SETTINGS_MENU_GAMEPAD;
+				controlled_area=0;
+			} else if (drawn_menu == 1) {
 				if (controlled_area == 1) {
 					leave_settings_subsection();
 				} else {
+					if (home) find_latest();
 					reset_paused_menu(); // Go back to the top level pause menu.
 					hovering_pause_menu_item = PAUSE_MENU_SETTINGS;
 				}
 			} else {
-				break; // Close the menu.
+				if (!home) break;
+				if (drawn_menu == 3 || drawn_menu == 4) drawn_menu = 0;
+				else choose_home(HOME_QUIT);
 			}
 		}
 
@@ -2158,6 +2301,10 @@ void draw_menu() {
 			menu_scroll(menu_control_scroll_y);
 		}
 
+		if (home && drawn_menu == 0 && SDL_GetTicks() - last_sky >= 180) {
+			last_sky = SDL_GetTicks();
+			need_full_menu_redraw_count = 1;
+		}
 		if (have_mouse_input || have_keyboard_or_controller_input) {
 			// The menu is updated+drawn within the same routine, so redrawing may be necessary after the first time.
 			// TODO: Maybe in the future fully separate updating from drawing?
@@ -2176,6 +2323,26 @@ void draw_menu() {
 			draw_pause_menu();
 		} else if (drawn_menu == 1) {
 			draw_settings_menu();
+		} else if (drawn_menu == 3) {
+			draw_credits();
+		} else if (drawn_menu == 4) {
+			draw_modes();
+		} else if (drawn_menu == 5) {
+			draw_gamepad_menu();
+		} else if (drawn_menu == MENU_TRIALS) {
+			draw_trial_picker();
+		} else if (drawn_menu == MENU_TRIAL_RESULT) {
+			draw_trial_result();
+		} else if (drawn_menu == MENU_STATS) {
+			draw_statistics();
+		} else if (drawn_menu == MENU_GUIDE) {
+			draw_move_guide();
+		} else if (drawn_menu == MENU_MAP) {
+			draw_map();
+#ifdef USE_QUICKSAVE
+		} else if (drawn_menu == 2) {
+			draw_slots();
+#endif
 		}
 		textstate.ptr_font = saved_font;
 		if (!need_close_menu) {
@@ -2187,6 +2354,28 @@ void draw_menu() {
 	}
 
 	current_target_surface = saved_target_surface;
+}
+
+void show_main_menu(void) {
+	home = true;
+	home_intro = false;
+	new_mode = MODE_CUSTOM;
+	find_latest();
+	home_index = latest ? HOME_CONTINUE : HOME_NEW;
+	is_paused = is_menu_shown = 1;
+	draw_menu();
+	menu_was_closed();
+	home = false;
+	if (!home_intro) {
+		select_mode(new_mode);
+		dont_reset_time = 0;
+		start_level = trial_level ? trial_level : custom->first_level;
+		if (trial_level) {
+			enable_quicksave=0;
+			need_quick_save=need_quick_load=pending_slot=0;
+		}
+		clear_kbd_buf();
+	}
 }
 
 void clear_menu_controls() {
@@ -2219,7 +2408,6 @@ void process_additional_menu_input() {
 	}
 }
 
-bool joy_ABXY_buttons_released;
 bool joy_xy_released;
 Uint64 joy_xy_timeout_counter;
 
@@ -2232,17 +2420,28 @@ int key_test_paused_menu(int key) {
 		menu_control_back = 1; // Can use RMB to close menus.
 	}
 
+	// Apply keyboard remaps before the fixed gamepad menu controls.
+	if (key == key_up) key = SDL_SCANCODE_UP; else
+	if (key == key_down) key = SDL_SCANCODE_DOWN; else
+	if (key == key_left) key = SDL_SCANCODE_LEFT; else
+	if (key == key_right) key = SDL_SCANCODE_RIGHT; else
+	if (key == key_enter) key = SDL_SCANCODE_RETURN; else
+	if (key == key_esc) key = SDL_SCANCODE_ESCAPE; else
+	/*nothing*/;
+
 	if (is_joyst_mode) {
 		int joy_x = 0;
 		int joy_y = 0;
-		if (joy_button_states[JOYINPUT_DPAD_LEFT] & KEYSTATE_HELD)
+		if (joy_button_states[JOYINPUT_DPAD_LEFT] & (KEYSTATE_HELD|KEYSTATE_HELD_NEW))
 			joy_x = -1;
-		else if (joy_button_states[JOYINPUT_DPAD_RIGHT] & KEYSTATE_HELD)
+		else if (joy_button_states[JOYINPUT_DPAD_RIGHT] & (KEYSTATE_HELD|KEYSTATE_HELD_NEW))
 			joy_x = 1;
-		if (joy_button_states[JOYINPUT_DPAD_UP] & KEYSTATE_HELD)
+		if (joy_button_states[JOYINPUT_DPAD_UP] & (KEYSTATE_HELD|KEYSTATE_HELD_NEW))
 			joy_y = -1;
-		else if (joy_button_states[JOYINPUT_DPAD_DOWN] & KEYSTATE_HELD)
+		else if (joy_button_states[JOYINPUT_DPAD_DOWN] & (KEYSTATE_HELD|KEYSTATE_HELD_NEW))
 			joy_y = 1;
+		for (int i=JOYINPUT_DPAD_LEFT; i<=JOYINPUT_DPAD_DOWN; ++i)
+			joy_button_states[i]&=~KEYSTATE_HELD_NEW;
 		int y_threshold = 14000;
 		int x_threshold = 26000; // Less sensitive, to prevent accidentally changing a setting.
 		if (joy_axis[SDL_CONTROLLER_AXIS_LEFTY] < -y_threshold) {
@@ -2273,30 +2472,16 @@ int key_test_paused_menu(int key) {
 			}
 		}
 
-		if (!(joy_button_states[JOYINPUT_A] & KEYSTATE_HELD) && !(joy_button_states[JOYINPUT_Y] & KEYSTATE_HELD) && !(joy_button_states[JOYINPUT_B] & KEYSTATE_HELD)) {
-			joy_ABXY_buttons_released = true;
-		} else if (joy_ABXY_buttons_released) {
-			joy_ABXY_buttons_released = false;
-			if (joy_button_states[JOYINPUT_A] & KEYSTATE_HELD) {
-				key = SDL_SCANCODE_RETURN;
-				joy_button_states[JOYINPUT_A] = 0; // Prevent 'down' input being passed to the controls if the game is unpaused.
-			} else if (joy_button_states[JOYINPUT_B] & KEYSTATE_HELD) {
-				key = SDL_SCANCODE_ESCAPE;
-			}
-		}
+		// Button events set these bits once per press. A tap may be released
+		// by the time we poll, so consume held and newly pressed bits together.
+		if (joy_button_states[JOYINPUT_A]) key = SDL_SCANCODE_RETURN;
+		else if (joy_button_states[JOYINPUT_B]) key = SDL_SCANCODE_ESCAPE;
+		joy_button_states[JOYINPUT_A]=joy_button_states[JOYINPUT_B]=0;
 	}
-
-	// remap
-	if (key == key_up) key = SDL_SCANCODE_UP; else
-	if (key == key_down) key = SDL_SCANCODE_DOWN; else
-	if (key == key_left) key = SDL_SCANCODE_LEFT; else
-	if (key == key_right) key = SDL_SCANCODE_RIGHT; else
-	if (key == key_enter) key = SDL_SCANCODE_RETURN; else
-	if (key == key_esc) key = SDL_SCANCODE_ESCAPE; else
-	/*nothing*/;
 
 	switch(key) {
 		default:
+			if (trial_showing_result) break;
 			if (key & WITH_CTRL) {
 				need_close_menu = true;
 				return key; // Allow Ctrl+R, etc.
@@ -2335,13 +2520,39 @@ int key_test_paused_menu(int key) {
 		case SDL_SCANCODE_BACKSPACE:
 			menu_control_back = 1;
 			break;
+		case SDL_SCANCODE_M:
+		case SDL_SCANCODE_M | WITH_SHIFT:
+			if (!home && !current_dialog_box && map_available()) {
+				if (drawn_menu==MENU_MAP) need_close_menu=true;
+				else if (!drawn_menu) {
+					drawn_menu=MENU_MAP;
+					map_closeup=false;
+					need_full_menu_redraw_count=2;
+				}
+			}
+			break;
+		case SDL_SCANCODE_F1:
+			if (!drawn_menu && !current_dialog_box) {
+				open_move_guide();
+				need_full_menu_redraw_count=2;
+			}
+			break;
+		case SDL_SCANCODE_F4:
+			if (trial_level) {
+				if (trial_showing_result) retry_result=true;
+				else { stop_sounds(); is_restart_level=1; }
+				need_close_menu=true;
+			}
+			break;
 		case SDL_SCANCODE_F6:
 		case SDL_SCANCODE_F6 | WITH_SHIFT:
+			if (home || !enable_quicksave) break;
 			if (Kid.alive < 0) need_quick_save = 1;
 			need_close_menu = true;
 			break;
 		case SDL_SCANCODE_F9:
 		case SDL_SCANCODE_F9 | WITH_SHIFT:
+			if (home || !enable_quicksave) break;
 			need_quick_load = 1;
 			need_close_menu = true;
 			break;
@@ -2358,6 +2569,8 @@ void process_ingame_settings_user_managed(SDL_RWops* rw, rw_process_func_type pr
 	process(enable_info_screen);
 	process(is_sound_on);
 	process(enable_music);
+	process(ambience_volume);
+	process(achievement_alerts);
 	process(enable_controller_rumble);
 	process(joystick_threshold);
 	process(joystick_only_horizontal);
@@ -2371,6 +2584,10 @@ void process_ingame_settings_user_managed(SDL_RWops* rw, rw_process_func_type pr
 	process(enable_flash);
 #ifdef USE_LIGHTING
 	process(enable_lighting);
+	process(warm_torchlight);
+	process(ambient_lighting);
+	process(dust_and_embers);
+	process(drips_and_sunbeams);
 #endif
 	// TODO: put these into a single variable?
 	process(key_left      );
@@ -2382,6 +2599,11 @@ void process_ingame_settings_user_managed(SDL_RWops* rw, rw_process_func_type pr
 	process(key_action    );
 	process(key_enter     );
 	process(key_esc       );
+	process(enable_time_assists);
+	process(pad_map);
+	for (int i=0;i<PAD_INPUTS;i++) {
+		if (pad_map[i]>=PAD_ACTIONS) { reset_pad_map(); break; }
+	}
 	process(graphics_pack_index);
 	if (num_available_paks > 0) {
 		if (graphics_pack_index >= num_available_paks) {
@@ -2392,6 +2614,16 @@ void process_ingame_settings_user_managed(SDL_RWops* rw, rw_process_func_type pr
 }
 
 void process_ingame_settings_mod_managed(SDL_RWops* rw, rw_process_func_type process_func) {
+	if (active_mode != MODE_CUSTOM && process_func == process_rw_write) {
+		process(configured.copyprot);
+		process(configured.quick);
+		process(configured.penalty);
+		process(configured.enhanced);
+		process(configured.fixes);
+		process(configured.customized);
+		process(configured.options);
+		return;
+	}
 	process(enable_copyprot);
 	process(enable_quicksave);
 	process(enable_quicksave_penalty);

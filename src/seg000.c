@@ -18,7 +18,16 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 The authors of this program may be contacted at https://forum.princed.org
 */
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include "common.h"
+#include "statistics.h"
+#include "trials.h"
+#include "rewind.h"
+#include "exploration.h"
+#include "save_slots.h"
+#include "gamepad.h"
 #include "pak.h"
 #include "video_filters.h"
 #include <setjmp.h>
@@ -27,6 +36,9 @@ The authors of this program may be contacted at https://forum.princed.org
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
+
+#include "statistics.inc"
+#include "trials.inc"
 
 // data:461E
 dat_type * dathandle;
@@ -168,6 +180,24 @@ void pop_main() {
 byte* level_var_palettes;
 
 // seg000:024F
+static bool request_main_menu;
+static enum game_mode legacy_load_mode;
+
+// Older readers stop after the original payload. Untagged saves keep the
+// player's configured rules, including existing mod settings.
+static bool write_mode_tag(FILE* f) {
+	if (active_mode == MODE_CUSTOM) return true;
+	const byte tag[] = {'P','P','R',active_mode};
+	return fwrite(tag, 1, sizeof(tag), f) == sizeof(tag);
+}
+
+static enum game_mode read_mode_tag(FILE* f) {
+	byte tag[4];
+	if (fread(tag, 1, sizeof(tag), f) == sizeof(tag) && !memcmp(tag, "PPR", 3) &&
+	    tag[3] >= MODE_CLASSIC && tag[3] <= MODE_ADVENTURE) return tag[3];
+	return MODE_CUSTOM;
+}
+
 void init_game_main() {
 	doorlink1_ad = /*&*/level.doorlinks1;
 	doorlink2_ad = /*&*/level.doorlinks2;
@@ -194,7 +224,20 @@ void init_game_main() {
 	load_all_sounds();
 
 	hof_read();
-	show_splash(); // added
+#ifdef USE_QUICKSAVE
+	const char* resume = check_param("continue=");
+	if (resume) resume += strlen("continue=");
+	if (resume && !use_custom_levelset && resume[0] >= '1' &&
+	    resume[0] <= '0' + AUTO_SLOT && !resume[1]) {
+		pending_slot = -(resume[0] - '0');
+		start_level = custom->first_level;
+	}
+#endif
+#ifdef USE_MENU
+	request_main_menu = enable_info_screen && start_level < 0 && !custom->skip_title && !demo_mode && !replaying && !recording;
+#else
+	show_splash();
+#endif
 	start_game();
 }
 
@@ -205,6 +248,19 @@ word first_start = 1;
 jmp_buf setjmp_buf;
 // seg000:0358
 void start_game() {
+	if (trial_level) {
+		trial_level=0;
+		roomleave_result=-1;
+		request_main_menu=true;
+		start_level=-1;
+		seamless=is_restart_level=0;
+		need_quick_save=need_quick_load=pending_slot=0;
+	}
+	pending_badges=0;
+	notice_id=-1;
+	attempt_level=0;
+	stats_flush();
+	silence_ambience();
 #ifdef USE_COPYPROT
 	word which_entry;
 	word entry_used[40];
@@ -222,6 +278,8 @@ void start_game() {
 		clear_screen_and_sounds();
 		longjmp(/*&*/setjmp_buf,-1);
 	}
+	select_mode(legacy_load_mode);
+	legacy_load_mode = MODE_CUSTOM;
 	release_title_images(); // added
 	free_optsnd_chtab(); // added
 #ifdef USE_COPYPROT
@@ -239,6 +297,23 @@ void start_game() {
 		cplevel_entr[pos] = which_entry;
 		entry_used[which_entry] = 1;
 		letts_used[copyprot_letter[which_entry]-'A'] = 1;
+	}
+#endif
+#ifdef USE_MENU
+	if (request_main_menu) {
+		request_main_menu = false;
+		show_main_menu();
+	}
+#endif
+#ifdef USE_QUICKSAVE
+	// A preset save can be resumed even if Custom has quicksaves disabled.
+	// Choose the saved rules before init_game reads the starting level and HP.
+	if (pending_slot < 0 && !recording && !replaying) {
+		SaveSlot saved;
+		if (manual_slot_read(-pending_slot, &saved) == 1) {
+			select_mode(saved.mode);
+			start_level = custom->first_level;
+		}
 	}
 #endif
 	if (custom->skip_title) { // CusPop option: skip the title sequence (level loads instantly)
@@ -275,7 +350,7 @@ int quick_process(process_func_type process_func) {
 	// level
 #ifdef USE_DEBUG_CHEATS
 	// Don't load the level if the user holds either Shift key while pressing F9.
-	if (debug_cheats_enabled && (key_states[SDL_SCANCODE_LSHIFT] & KEYSTATE_HELD || key_states[SDL_SCANCODE_RSHIFT] & KEYSTATE_HELD)) {
+	if (process_func == process_load && debug_cheats_enabled && (key_states[SDL_SCANCODE_LSHIFT] & KEYSTATE_HELD || key_states[SDL_SCANCODE_RSHIFT] & KEYSTATE_HELD)) {
 		fseek(quick_fp, sizeof(level), SEEK_CUR);
 	} else
 #endif
@@ -382,6 +457,8 @@ int quick_process(process_func_type process_func) {
 	return ok;
 }
 
+#include "exploration.inc"
+
 const char* quick_file = "QUICKSAVE.SAV";
 const char quick_version[] = "V1.16b4 ";
 char quick_control[] = "........";
@@ -398,6 +475,12 @@ int quick_save(void) {
 	if (quick_fp != NULL) {
 		process_save((void*) quick_version, COUNT(quick_version));
 		ok = quick_process(process_save);
+		if (ok) ok = write_mode_tag(quick_fp);
+		// Custom normally has no mode tag. Include it before the map trailer.
+		if (ok && map_available()) {
+			if (active_mode==MODE_CUSTOM) ok=fwrite("PPR\0",4,1,quick_fp)==1;
+			if (ok) ok=fwrite(&explored,sizeof(explored),1,quick_fp)==1;
+		}
 		fclose(quick_fp);
 		quick_fp = NULL;
 	} else {
@@ -408,6 +491,8 @@ int quick_save(void) {
 }
 
 void restore_room_after_quick_load() {
+	stats_interrupt();
+	rewind_reset();
 	int temp1 = curr_guard_color;
 	int temp2 = next_level;
 	reset_level_unused_fields(false);
@@ -471,6 +556,11 @@ int quick_load(void) {
 		word old_rem_tick = rem_tick;
 
 		ok = quick_process(process_load);
+		if (ok && !recording && !replaying) {
+			select_mode(read_mode_tag(quick_fp));
+			Exploration saved;
+			map_restore(fread(&saved,sizeof(saved),1,quick_fp)==1 ? &saved : NULL);
+		}
 		fclose(quick_fp);
 		quick_fp = NULL;
 
@@ -505,8 +595,15 @@ int quick_load(void) {
 	return ok;
 }
 
+#include "save_slots.inc"
+#include "rewind.inc"
+
 void check_quick_op() {
-	if (!enable_quicksave) return;
+	if (trial_level || (!enable_quicksave && !(active_mode == MODE_CUSTOM && pending_slot < 0))) {
+		need_quick_save = need_quick_load = pending_slot = 0;
+		return;
+	}
+	if (pending_slot) perform_manual_op();
 	if (need_quick_save) {
 		if ((!is_feather_fall || fixes->fix_quicksave_during_feather) && quick_save()) {
 			display_text_bottom("QUICKSAVE");
@@ -598,7 +695,14 @@ int process_key() {
 		}
 	}
 	// If the Kid died, Enter or Shift will restart the level.
-	if (rem_min != 0 && Kid.alive > 6 && (control_shift || key == SDL_SCANCODE_RETURN)) {
+	if (time_assists_active() && (key==SDL_SCANCODE_F5 || key==(SDL_SCANCODE_F5 | WITH_SHIFT))) {
+		rewind_request();
+		return 0;
+	}
+	if ((trial_level || (time_assists_active() && (Kid.alive>=0 || !hitp_curr))) &&
+	    (key==SDL_SCANCODE_F4 || key==(SDL_SCANCODE_F4 | WITH_SHIFT))) {
+		key = SDL_SCANCODE_A | WITH_CTRL;
+	} else if (rem_min != 0 && Kid.alive > 6 && (control_shift || key == SDL_SCANCODE_RETURN)) {
 		key = SDL_SCANCODE_A | WITH_CTRL; // Ctrl+A
 	}
 #ifdef USE_REPLAY
@@ -617,6 +721,19 @@ int process_key() {
 				is_menu_shown = 1;
 			}
 		break;
+		case SDL_SCANCODE_M:
+		case SDL_SCANCODE_M | WITH_SHIFT:
+		case SDL_SCANCODE_F1: {
+			// Player-defined bindings take priority over shortcuts.
+			int code=key & ~WITH_SHIFT;
+			if (!is_cutscene && !is_ending_sequence && !demo_mode && current_level>0 &&
+			    code!=key_action && code!=key_up && code!=key_down && code!=key_left &&
+			    code!=key_right && code!=key_jump_left && code!=key_jump_right) {
+				if (code==SDL_SCANCODE_F1) pause_for_guide();
+				else if (map_available()) pause_for_map();
+			}
+			break;
+		}
 		case SDL_SCANCODE_BACKSPACE:
 			if (!is_cutscene && !is_ending_sequence) {
 				is_paused = 1;
@@ -634,6 +751,7 @@ int process_key() {
 			}
 		break;
 		case SDL_SCANCODE_G | WITH_CTRL: // Ctrl+G
+			if (trial_level || active_mode == MODE_HARDCORE) break;
 			// CusPoP: first and last level where saving is allowed
 //			if (current_level > 2 && current_level < 14) { // original
 			if (current_level >= custom->saving_allowed_first_level && current_level <= custom->saving_allowed_last_level) {
@@ -666,7 +784,7 @@ int process_key() {
 		case SDL_SCANCODE_R | WITH_CTRL: // Ctrl+R
 			start_level = -1;
 #ifdef USE_MENU
-			if (is_menu_shown) menu_was_closed(); // Do necessary cleanup.
+			if (is_menu_shown) { request_main_menu = true; menu_was_closed(); }
 #endif
 			start_game();
 		break;
@@ -699,6 +817,7 @@ int process_key() {
 		}
 		break;
 		case SDL_SCANCODE_L | WITH_SHIFT: // Shift+L
+			if (trial_level || active_mode == MODE_HARDCORE) break;
 			if (current_level < custom->shift_L_allowed_until_level /* 4 */ || cheats_enabled) {
 				// if Shift is not released within the delay, the cutscene is skipped
 				Uint32 delay = 250;
@@ -743,6 +862,7 @@ int process_key() {
 #ifdef USE_REPLAY
 		case SDL_SCANCODE_TAB | WITH_CTRL:
 		case SDL_SCANCODE_TAB | WITH_CTRL | WITH_SHIFT:
+			if (trial_level) break;
 			if (recording) { // finished recording
 				stop_recording();
 			}
@@ -878,6 +998,7 @@ int process_key() {
 
 // seg000:08EB
 void play_frame() {
+	int previous_room=Kid.room;
 	// play feather fall music if there is more than 1 second of feather fall left
 	if (fixes->fix_quicksave_during_feather && is_feather_fall >= 10 && !check_sound_playing()) {
 		play_sound(sound_39_low_weight);
@@ -896,6 +1017,8 @@ void play_frame() {
 	check_sword_vs_sword();
 	do_delta_hp();
 	exit_room();
+	map_visit(previous_room);
+	stats_visit();
 	check_the_end();
 	check_guard_fallout();
 	if (current_level == 0) {
@@ -910,12 +1033,14 @@ void play_frame() {
 		// Special event: level 6 falling exit
 		if (roomleave_result == -2) {
 			Kid.y = -1;
+			stats_finish();
 			stop_sounds();
 			++next_level;
 		}
 	} else if(/*current_level == 12*/ custom->tbl_seamless_exit[current_level] >= 0) {
 		// Special event: level 12 running exit
 		if (Kid.room == /*23*/ custom->tbl_seamless_exit[current_level]) {
+			stats_finish();
 			++next_level;
 // Sounds must be stopped, because play_level_2() checks next_level only if there are no sounds playing.
 			stop_sounds();
@@ -975,6 +1100,10 @@ void draw_game_frame() {
 		if (text_time_total == 36 || text_time_total == 288) {
 			// 36: died on demo/potions level
 			// 288: press button to continue
+			if (trial_level) {
+				is_restart_level=1;
+				return;
+			}
 			// In this case, restart the game.
 			start_level = -1;
 			need_quotes = 1;
@@ -1001,7 +1130,7 @@ void draw_game_frame() {
 					erase_bottom_text(0);
 				} else {
 					if (blink_frame == 3) {
-						display_text_bottom("Press Button to Continue");
+						display_text_bottom(continue_prompt());
 						play_sound_from_buffer(sound_pointers[sound_38_blink]); // press button blink
 					}
 				}
@@ -1276,6 +1405,11 @@ void check_the_end() {
 		drawn_room = next_room;
 		load_room_links();
 		if (current_level == /*14*/ custom->win_level && drawn_room == /*5*/ custom->win_room) {
+			if (trial_level) {
+				next_level=current_level+1;
+				return;
+			}
+			stats_finish();
 #ifdef USE_REPLAY
 			if (recording) stop_recording();
 			if (replaying) end_replay();
@@ -1392,21 +1526,20 @@ void read_joyst_control() {
 		get_joystick_state(joy_axis_ptr[SDL_CONTROLLER_AXIS_RIGHTX], joy_axis_ptr[SDL_CONTROLLER_AXIS_RIGHTY], joy_right_stick_states);
 	}
 
-	if (joy_left_stick_states[0] == -1 || joy_right_stick_states[0] == -1 || joy_button_states[JOYINPUT_DPAD_LEFT] & key_state)
+	if (pad_pressed(PAD_LEFT,key_state) || joy_left_stick_states[0] == -1 || joy_right_stick_states[0] == -1 || joy_button_states[JOYINPUT_DPAD_LEFT] & key_state)
 		control_x = CONTROL_HELD_LEFT;
 
-	if (joy_left_stick_states[0] == 1 || joy_right_stick_states[0] == 1 || joy_button_states[JOYINPUT_DPAD_RIGHT] & key_state)
+	if (pad_pressed(PAD_RIGHT,key_state) || joy_left_stick_states[0] == 1 || joy_right_stick_states[0] == 1 || joy_button_states[JOYINPUT_DPAD_RIGHT] & key_state)
 		control_x = CONTROL_HELD_RIGHT;
 
-	if (joy_left_stick_states[1] == -1 || joy_right_stick_states[1] == -1 || joy_button_states[JOYINPUT_DPAD_UP] & key_state || joy_button_states[JOYINPUT_Y] & key_state)
+	if (pad_pressed(PAD_UP,key_state) || joy_left_stick_states[1] == -1 || joy_right_stick_states[1] == -1 || joy_button_states[JOYINPUT_DPAD_UP] & key_state || (using_sdl_joystick_interface && (joy_button_states[JOYINPUT_Y] & key_state)))
 		control_y = CONTROL_HELD_UP;
 
-	if (joy_left_stick_states[1] == 1 || joy_right_stick_states[1] == 1 || joy_button_states[JOYINPUT_DPAD_DOWN] & key_state || joy_button_states[JOYINPUT_A] & key_state)
+	if (pad_pressed(PAD_DOWN,key_state) || joy_left_stick_states[1] == 1 || joy_right_stick_states[1] == 1 || joy_button_states[JOYINPUT_DPAD_DOWN] & key_state)
 		control_y = CONTROL_HELD_DOWN;
 
-	if (joy_button_states[JOYINPUT_X] & key_state ||
-			joy_axis_ptr[SDL_CONTROLLER_AXIS_TRIGGERLEFT] > 8000 ||
-			joy_axis_ptr[SDL_CONTROLLER_AXIS_TRIGGERRIGHT] > 8000)
+	if (pad_pressed(PAD_ACTION,key_state) ||
+	    (using_sdl_joystick_interface && (joy_button_states[JOYINPUT_X] & key_state)))
 	{
 		control_shift = CONTROL_HELD;
 	}
@@ -1532,6 +1665,10 @@ void do_delta_hp() {
 		guardhp_delta != 0
 	) {
 		hitp_delta = guardhp_delta;
+	}
+	if (hitp_curr>0 && hitp_curr+hitp_delta<=0 && stats_playing()) {
+		count_stat(&totals.deaths);
+		stats_interrupt();
 	}
 	hitp_curr = MIN(MAX(hitp_curr + hitp_delta, 0), hitp_max);
 	guardhp_curr = MIN(MAX(guardhp_curr + guardhp_delta, 0), guardhp_max);
@@ -1767,11 +1904,20 @@ int do_paused() {
 	} else {
 		read_keyb_control();
 	}
+	if (pad_lost) {
+		pad_lost=0;
+		if (!replaying && !is_cutscene && start_level>=0 && !is_ending_sequence) {
+			is_paused=is_menu_shown=1;
+			last_key_scancode=0;
+			control_x=control_y=control_shift=CONTROL_RELEASED;
+		}
+	}
 	key = process_key();
 	if (is_ending_sequence && is_paused) {
 		is_paused = 0; // fix being able to pause the game during the ending sequence
 	}
 	if (is_paused) {
+		silence_ambience();
 		// feather fall gets interrupted by pause
 		if (fixes->fix_quicksave_during_feather &&
 				is_feather_fall > 0 &&
@@ -1803,6 +1949,7 @@ int do_paused() {
 	for (int i = 0; i < JOYINPUT_NUM; i++) {
 		joy_button_states[i] &= ~KEYSTATE_HELD_NEW;
 	}
+	for (int i=0; i<PAD_INPUTS; i++) pad_state[i] &= ~KEYSTATE_HELD_NEW;
 	for (int i = 0; i < JOY_AXIS_NUM; i++) {
 		joy_axis_max[i] = joy_axis[i];
 	}
@@ -2270,7 +2417,7 @@ void save_game() {
 		if (fwrite(&rem_min, 1, 2, handle) != 2) goto error;
 		if (fwrite(&rem_tick, 1, 2, handle) != 2) goto error;
 		if (fwrite(&current_level, 1, 2, handle) != 2) goto error;
-		if (fwrite(&hitp_beg_lev, 1, 2, handle) != 2) goto error;
+		if (fwrite(&hitp_beg_lev, 1, 2, handle) != 2 || !write_mode_tag(handle)) goto error;
 		success = 1;
 		error:
 		if (!success) {
@@ -2306,6 +2453,7 @@ short load_game() {
 		if (fread(&rem_tick, 1, 2, handle) != 2) goto error;
 		if (fread(&start_level, 1, 2, handle) != 2) goto error;
 		if (fread(&hitp_beg_lev, 1, 2, handle) != 2) goto error;
+		legacy_load_mode = read_mode_tag(handle);
 #ifdef USE_COPYPROT
 		if (enable_copyprot && custom->copyprot_level > 0) {
 			custom->copyprot_level = start_level;

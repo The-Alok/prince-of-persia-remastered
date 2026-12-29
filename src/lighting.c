@@ -22,6 +22,110 @@ The authors of this program may be contacted at https://forum.princed.org
 
 #ifdef USE_LIGHTING
 
+// The light field is presentation-only. It never touches the gameplay surfaces
+// used for dirty rectangles, screenshots of entire levels or replay state.
+enum { LIGHT_W=640, LIGHT_H=384, RADIUS=142 };
+static byte energy[LIGHT_H][LIGHT_W];
+static byte falloff[RADIUS*RADIUS];
+
+static void add_torch(int cx,int cy,int frame) {
+	// Follow the nine existing poses without consuming RNG or changing timers.
+	static const byte pulse[9]={128,136,139,130,125,132,127,118,121};
+	int gain=enable_flash ? pulse[frame] : 128;
+	if (!falloff[0]) {
+		// A small bright core and a broader pool with zero slope at the edge.
+		for (int i=0;i<COUNT(falloff);i++) {
+			double r=(double)i/COUNT(falloff);
+			falloff[i]=(byte)(0.5+(1-r)*(1-r)*(50/(1+2*r)+40/(1+75*r)));
+		}
+	}
+	for (int y=MAX(0,cy-RADIUS+1);y<MIN(LIGHT_H,cy+RADIUS);y++) {
+		int yy=(y-cy)*(y-cy);
+		byte *line=energy[upside_down ? LIGHT_H-1-y : y];
+		for (int x=MAX(0,cx-RADIUS+1);x<MIN(LIGHT_W,cx+RADIUS);x++) {
+			int d=yy+(x-cx)*(x-cx);
+			if (d>=COUNT(falloff)) continue;
+			int amount=(gain*falloff[d]+64)>>7;
+			line[x]=MIN(116,line[x]+amount);
+		}
+	}
+}
+
+// One possible source per visible cell, including the left-room edge.
+static SDL_Point flame_centers[30];
+static int collect_flames(bool palace) {
+	if ((!warm_torchlight && !dust_and_embers) || !chtab_addrs[id_chtab_1_flameswordpotion]) return 0;
+	int count=0;
+	bool native=uses_mac_native_full();
+
+	// The compositor draws the torch belonging to the tile on the left.
+	// Column zero therefore uses the last column of the linked room.
+	for (int row=0;row<3;row++) for (int col=0;col<10;col++) {
+		int room=col ? drawn_room : level.roomlinks[drawn_room-1].left;
+		if (room<1 || room>ROOMCOUNT) continue;
+		int index=(room-1)*30+row*10+(col?col-1:9);
+		int tile=level.fg[index]&31,frame=level.bg[index];
+		if ((tile!=tiles_19_torch && tile!=tiles_30_torch_with_debris) || frame>=9) continue;
+		image_type *image=get_image(id_chtab_1_flameswordpotion,frame);
+		if (!image) continue;
+		// Same logical anchors and physical SHPD origin as the BACK/MID flame.
+		int x=(32*col+8)*2,y=(63*row+23)*2;
+		int w=logical_image_width(image)*2,h=logical_image_height(image)*2;
+		if (native) {
+			short ox=0,oy=0;
+			w=image->w;h=image->h;
+			if (!get_native_image_origin(image,&ox,&oy)) oy=h;
+			x+=2*palace-ox;
+			y=(63*row+19-2*palace)*2-oy;
+		} else y-=h;
+		SDL_Point center={x+w/2,y+h*3/5};
+		if (warm_torchlight) {
+			if (!count) memset(energy,0,sizeof(energy));
+			add_torch(center.x,center.y,frame);
+		}
+		flame_centers[count++]=center;
+	}
+	return count;
+}
+
+#include "ambient_lighting.inc"
+#include "room_particles.inc"
+#include "room_weather.inc"
+
+bool compose_room_lighting(SDL_Surface *source, SDL_Surface *dest) {
+	if (!source || !dest || source==dest || !offscreen_surface ||
+	    offscreen_surface->h!=LIGHT_H || source->w!=LIGHT_W || source->h<LIGHT_H ||
+	    dest->w!=source->w || dest->h!=source->h || dest->format->format!=SDL_PIXELFORMAT_RGB24 ||
+	    !drawn_room || drawn_room>ROOMCOUNT || current_level<1 || current_level>14 ||
+	    start_level<0 || is_cutscene || is_ending_sequence || is_blind_mode || is_global_fading) return false;
+	bool palace=custom->tbl_level_type[current_level]!=0;
+	int flames=collect_flames(palace);
+	bool lit=warm_torchlight && flames;
+	if (!lit && !ambient_lighting && !dust_and_embers && !drips_and_sunbeams) return false;
+	if (ambient_lighting) prepare_ambient(palace);
+	if (SDL_BlitSurface(source,NULL,dest,NULL)!=0) return false;
+	if (SDL_MUSTLOCK(dest) && SDL_LockSurface(dest)!=0) return false;
+	if (lit || ambient_lighting) for (int y=0;y<LIGHT_H;y++) {
+		byte *p=(byte*)dest->pixels+y*dest->pitch;
+		for (int x=0;x<LIGHT_W;x++,p+=3) {
+			int a=lit ? energy[y][x] : 0;
+			if (ambient_lighting) apply_ambient(p,x,upside_down?LIGHT_H-1-y:y,palace,a);
+			if (!a) continue;
+			// Screen blend keeps flame highlights and wall texture intact.
+			p[0]+=((255-p[0])*a+128)>>8;
+			p[1]+=((255-p[1])*a*7+2048)>>12;
+			p[2]+=((255-p[2])*a+2048)>>12;
+		}
+	}
+	if (drips_and_sunbeams) {
+		if (palace) draw_sunbeams(dest);
+		else drip_frame(dest);
+	}
+	if (dust_and_embers) draw_room_particles(dest,palace,flames);
+	if (SDL_MUSTLOCK(dest)) SDL_UnlockSurface(dest);
+	return true;
+}
+
 image_type* screen_overlay = NULL;
 Uint32 bgcolor;
 

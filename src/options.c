@@ -83,6 +83,7 @@ int ini_load(const char *filename,
 }
 
 NAMES_LIST(use_hardware_acceleration_names, {"false", "true", "default"}); // this is needed because use_hardware_acceleration is not a bool!
+NAMES_LIST(ambience_names, {"off", "low", "medium", "high"});
 NAMES_LIST(level_type_names, {"dungeon", "palace"});
 //NAMES_LIST(guard_type_names, {"guard", "fat", "skel", "vizier", "shadow"});
 // NAMES_LIST must start from 0, so I need KEY_VALUE_LIST if I want to assign a name to -1.
@@ -187,6 +188,8 @@ static int global_ini_callback(const char *section, const char *name, const char
 		}
 		process_boolean("enable_copyprot", &enable_copyprot);
 		process_boolean("enable_music", &enable_music);
+		process_boolean("achievement_alerts", &achievement_alerts);
+		process_byte("ambience_volume", &ambience_volume, &ambience_names_list);
 		process_boolean("enable_fade", &enable_fade);
 		process_boolean("enable_flash", &enable_flash);
 		process_boolean("enable_text", &enable_text);
@@ -249,6 +252,10 @@ static int global_ini_callback(const char *section, const char *name, const char
 #endif
 #ifdef USE_LIGHTING
 		process_boolean("enable_lighting", &enable_lighting);
+		process_boolean("warm_torchlight", &warm_torchlight);
+		process_boolean("ambient_lighting", &ambient_lighting);
+		process_boolean("dust_and_embers", &dust_and_embers);
+		process_boolean("drips_and_sunbeams", &drips_and_sunbeams);
 #endif
 	}
 
@@ -485,6 +492,8 @@ void set_options_to_default() {
 #endif
 	enable_copyprot = 0;
 	enable_music = 1;
+	achievement_alerts = 1;
+	ambience_volume = 0;
 	enable_fade = 1;
 	enable_flash = 1;
 	enable_text = 1;
@@ -502,6 +511,10 @@ void set_options_to_default() {
 	enable_replay = 1;
 #ifdef USE_LIGHTING
 	enable_lighting = 0;
+	warm_torchlight = 0;
+	ambient_lighting = 0;
+	dust_and_embers = 0;
+	drips_and_sunbeams = 0;
 #endif
 	// By default, all the fixes are used, unless otherwise specified.
 	// So, if one of these options is omitted from the INI file, they default to true.

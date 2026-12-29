@@ -30,11 +30,14 @@ def main():
     parser.add_argument('--windows-runtime', type=Path, default=ROOT/'.build/windows/runtime')
     parser.add_argument('--output', type=Path, default=ROOT/'dist')
     parser.add_argument('--source-ref', help='exact source commit/tag; defaults to HEAD in a Git checkout')
+    parser.add_argument('--local', action='store_true', help='Label an unpublished workspace build without a commit link')
     args = parser.parse_args()
-    if not re.fullmatch(r'\d+\.\d+\.\d+', VERSION):
+    if args.local and args.source_ref:
+        parser.error('--local and --source-ref are mutually exclusive')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?', VERSION):
         raise SystemExit('Expected a public semantic release version.')
     source_ref = args.source_ref
-    if not source_ref:
+    if not source_ref and not args.local:
         if not (ROOT/'.git').exists():
             raise SystemExit('Pass --source-ref with the matching source commit/tag when packaging a source export.')
         source_ref = command('git', 'rev-parse', 'HEAD').strip()
@@ -54,7 +57,7 @@ def main():
     for name in ('gameplay-level1-mac.png', 'gameplay-mac.png',
                  'dos-dungeon.png', 'dos-palace.png', 'crimson-dungeon.png', 'crimson-palace.png',
                  'emerald-dungeon.png', 'emerald-palace.png', 'midnight-dungeon.png', 'midnight-palace.png',
-                 'welcome.png', 'graphics-manager.png',
+                 'packs.gif', 'welcome.png', 'graphics-manager.png',
                  'sands-dungeon.png', 'sands-palace.png', 'sands-hall.png',
                  'launcher-type.png', 'launcher-type.LICENSE'):
         if not (ROOT/'doc/images'/name).is_file():
@@ -83,7 +86,7 @@ def main():
     for name in ('mods/mods.txt', 'replays/replays.txt'):
         add(ROOT/name)
     metadata = {'version': VERSION, 'platform': f'{args.platform}-x86_64',
-                'source': f'https://github.com/The-Alok/prince-of-persia-remastered/tree/{source_ref}',
+                'source': 'Local workspace (unpublished)' if args.local else f'https://github.com/The-Alok/prince-of-persia-remastered/tree/{source_ref}',
                 'upstream': 'https://github.com/NagyD/SDLPoP',
                 'graphics_reference': 'https://github.com/chanunnaki/SDLPoP-PSP',
                 'bundled_graphics': ['dos'],

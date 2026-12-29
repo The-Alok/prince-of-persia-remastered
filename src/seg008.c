@@ -19,6 +19,7 @@ The authors of this program may be contacted at https://forum.princed.org
 */
 
 #include "common.h"
+#include "trials.h"
 #include "mac_palace_palette.h"
 #include "sands_time_palette.h"
 #include "pak.h"
@@ -1137,6 +1138,12 @@ int get_tile_to_draw(int room, int column, int row, byte* ptr_tiletype, byte* pt
 		*ptr_modifier = 0;
 		*ptr_tiletype = tile_room0;
 	}
+	return resolve_tile_appearance(ptr_tiletype,ptr_modifier);
+}
+
+// Resolve a copy of the tile without borrowing the room cursor. Lighting and
+// the tile compositor must agree on hidden walls and disguised platforms.
+int resolve_tile_appearance(byte *ptr_tiletype, byte *ptr_modifier) {
 	// Is this a pressed button?
 	byte tiletype = (*ptr_tiletype) & 0x1F;
 	byte modifier = *ptr_modifier;
@@ -3147,6 +3154,8 @@ void show_time() {
 			}
 		}
 	}
+	// The trial stopwatch already displays elapsed simulation time.
+	if (trial_level) is_show_time=0;
 	if (is_show_time && text_time_remaining == 0) {
 		text_time_remaining = text_time_total = 24;
 		if (rem_min > 0) {
