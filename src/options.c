@@ -19,6 +19,7 @@ The authors of this program may be contacted at https://forum.princed.org
 */
 
 #include "common.h"
+#include "rewind.h"
 #include <ctype.h>
 #ifdef __amigaos4__
 	#define strtoimax(a,b,c) strtoll(a,b,c)
@@ -190,6 +191,7 @@ static int global_ini_callback(const char *section, const char *name, const char
 		process_boolean("enable_music", &enable_music);
 		process_boolean("achievement_alerts", &achievement_alerts);
 		process_byte("ambience_volume", &ambience_volume, &ambience_names_list);
+		process_boolean("enable_time_assists", &enable_time_assists);
 		process_boolean("enable_fade", &enable_fade);
 		process_boolean("enable_flash", &enable_flash);
 		process_boolean("enable_text", &enable_text);
@@ -493,7 +495,18 @@ void set_options_to_default() {
 	enable_copyprot = 0;
 	enable_music = 1;
 	achievement_alerts = 1;
-	ambience_volume = 0;
+	ambience_volume = 2;
+	enable_time_assists = 1;
+	// Arrow keys, Shift, Home and Page Up also work as fixed alternatives.
+	key_left = SDL_SCANCODE_A;
+	key_right = SDL_SCANCODE_D;
+	key_up = SDL_SCANCODE_W;
+	key_down = SDL_SCANCODE_S;
+	key_jump_left = SDL_SCANCODE_Q;
+	key_jump_right = SDL_SCANCODE_E;
+	key_action = SDL_SCANCODE_LSHIFT;
+	key_enter = SDL_SCANCODE_RETURN;
+	key_esc = SDL_SCANCODE_ESCAPE;
 	enable_fade = 1;
 	enable_flash = 1;
 	enable_text = 1;
@@ -511,10 +524,10 @@ void set_options_to_default() {
 	enable_replay = 1;
 #ifdef USE_LIGHTING
 	enable_lighting = 0;
-	warm_torchlight = 0;
+	warm_torchlight = 1;
 	ambient_lighting = 0;
-	dust_and_embers = 0;
-	drips_and_sunbeams = 0;
+	dust_and_embers = 1;
+	drips_and_sunbeams = 1;
 #endif
 	// By default, all the fixes are used, unless otherwise specified.
 	// So, if one of these options is omitted from the INI file, they default to true.

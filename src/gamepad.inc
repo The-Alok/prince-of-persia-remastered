@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#define PAD_DEFAULTS { PAD_DOWN, PAD_NONE, PAD_ACTION, PAD_UP, PAD_NONE, PAD_NONE, PAD_ACTION, PAD_ACTION, PAD_NONE, PAD_NONE }
+#define PAD_DEFAULTS { PAD_UP, PAD_DOWN, PAD_ACTION, PAD_RETRY, PAD_LOAD, PAD_SAVE, PAD_REWIND, PAD_ACTION, PAD_FILTER, PAD_GRAPHICS }
 Uint8 pad_map[PAD_INPUTS]=PAD_DEFAULTS;
 int pad_state[PAD_INPUTS];
 int pad_lost;
@@ -61,9 +61,18 @@ static void pad_removed(void) {
 
 static void pad_binding(int index,bool down) {
 	if(!down) {
+#ifdef USE_MENU
+		quickload_pad_released(index);
+#endif
 		pad_state[index]&=~KEYSTATE_HELD;
 		return;
 	}
+#ifdef USE_MENU
+	if ((index==LB || index==RB) && controls_open()) {
+		last_key_scancode=SDL_SCANCODE_TAB;
+		return;
+	}
+#endif
 	if(is_menu_shown || is_paused) return;
 	pad_state[index]|=KEYSTATE_HELD|KEYSTATE_HELD_NEW;
 	if(!pad_playing()) {

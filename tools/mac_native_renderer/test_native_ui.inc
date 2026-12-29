@@ -155,11 +155,11 @@ static void ui_health(void) {
 	printf("UI health: %d checks, %d failures\n",ui_checks,ui_failures);
 }
 
-static void ui_settings_arrows(void) {
+static void ui_settings_navigation(void) {
 	/* Navigate Resume -> Settings, then step through the affected sections. */
 	reset_paused_menu(); clear_menu_controls(); draw_pause_menu();
 	menu_control_y=1;
-	for(int i=0;i<(enable_quicksave ? 6 : 2);i++) draw_pause_menu();
+	draw_pause_menu();
 	clear_menu_controls(); pressed_enter=true; draw_pause_menu();
 	const char* sections[]={"ui-gameplay","ui-visuals","ui-mods"};
 	for(int i=0;i<3;i++) {
@@ -168,19 +168,16 @@ static void ui_settings_arrows(void) {
 		clear_menu_controls(); pressed_enter=true; draw_settings_menu();
 		clear_menu_controls(); draw_settings_menu();
 		save_audit(overlay_surface,sections[i]);
+		ui_check(ui_pixel(overlay_surface,16,70)==0xffefbc67,"settings highlight uses the shared gold accent");
 		if(i==1) {
-			/* A single installed pack hides the selector. Move past the
-			 * fullscreen toggle to the acceleration selector in that case. */
-			int y=40;
-			if(!multiple_paks_available) { menu_control_y=1; draw_settings_menu(); y=70; }
-			ui_check((ui_pixel(overlay_surface,604,y)&0xffffff)>0xe00000 &&
-			         (ui_pixel(overlay_surface,608,y)&0xffffff)==0x373737,"Visuals selector arrow and transparent corner");
+			ui_check(ui_pixel(overlay_surface,300,62)==0xffefbc67 &&
+			         ui_pixel(overlay_surface,464,160)==0xff506478,"Visuals shows the framed room preview");
 		} else {
-			ui_check((ui_pixel(overlay_surface,406,302)&0xffffff)>0xe00000 &&
-			         (ui_pixel(overlay_surface,400,308)&0xffffff)==0,"settings down arrow and transparent corner");
-			menu_control_y=9; draw_settings_menu();
-			ui_check((ui_pixel(overlay_surface,406,20)&0xffffff)>0xe00000 &&
-			         (ui_pixel(overlay_surface,400,20)&0xffffff)==0,"settings up arrow after scrolling");
+			ui_check(ui_pixel(overlay_surface,621,62)==0xffefbc67 &&
+			         ui_pixel(overlay_surface,621,299)==0xff324863,"scroll thumb begins at top");
+			menu_control_y=1000; draw_settings_menu();
+			ui_check(ui_pixel(overlay_surface,621,299)==0xffefbc67 &&
+			         ui_pixel(overlay_surface,621,62)==0xff324863,"scroll thumb follows End");
 		}
 		leave_settings_subsection();
 	}
@@ -205,25 +202,26 @@ static void ui_text_menu_dialog(void) {
 			if (ui_pixel(onscreen_surface_,x,y)&0xffffff) cleared=0;
 		ui_check(cleared,"erasing bottom message clears glyphs");
 	}
-	/* Menu is the retained SDLPoP overlay; exercise render functions with no
-	 * input, then check transparent footer and restoration of the base image. */
+	// Isolate the overlay from animated atmosphere. The live-effects checks
+	// run against a real room in test_menus.c.
+	byte warm=warm_torchlight,dust=dust_and_embers,weather=drips_and_sunbeams,ambient=ambient_lighting;
+	warm_torchlight=dust_and_embers=drips_and_sunbeams=ambient_lighting=0;
 	ui_fill(onscreen_surface_,0x506478); display_text_bottom("GAME PAUSED");
 	SDL_Surface* base=ui_clone(onscreen_surface_);
 	clear_menu_controls(); have_mouse_input=false; pressed_enter=false; mouse_clicked=false;
 	font_type* font=textstate.ptr_font; textstate.ptr_font=&hc_small_font;
 	current_target_surface=overlay_surface; SDL_SetClipRect(overlay_surface,NULL);
 	draw_pause_menu();
-	int clear=1;
-	for (int y=386;y<400;++y) for (int x=160;x<480;++x)
-		if (ui_pixel(overlay_surface,x,y)>>24) clear=0;
-	ui_check(clear,"pause overlay leaves footer transparent");
+	ui_check(ui_pixel(overlay_surface,160,392)==0xff101d32 &&
+	         ui_pixel(overlay_surface,464,168)==0xff506478,"pause footer and half-size room preview");
 	is_paused=1; is_menu_shown=1; draw_overlay();
 	save_audit(get_final_surface(),"ui-pause-menu");
 	ui_check(ui_same(base,onscreen_surface_),"menu composition preserves base framebuffer");
 	is_paused=0; is_menu_shown=0; draw_overlay();
 	ui_check(get_final_surface()==onscreen_surface_ && ui_same(base,onscreen_surface_),"closing menu reveals original screen");
 	current_target_surface=overlay_surface; draw_settings_menu(); save_audit(overlay_surface,"ui-settings-overlay");
-	ui_settings_arrows();
+	ui_settings_navigation();
+	warm_torchlight=warm; dust_and_embers=dust; drips_and_sunbeams=weather; ambient_lighting=ambient;
 	textstate.ptr_font=font;
 	current_target_surface=onscreen_surface_;
 	peel_type* peel=read_peel_from_screen(&copyprot_dialog->peel_rect);

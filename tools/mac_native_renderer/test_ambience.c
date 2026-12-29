@@ -15,7 +15,8 @@ static long long render(int channel) {
 
 void __wrap_check_quick_op(void) {
 	stop_sounds();
-	assert(!check_sound_playing() && !ambience_volume);
+	assert(!check_sound_playing() && ambience_volume==2);
+	ambience_volume=0;
 	dword seed=random_seed;
 	turn_sound_on_off(15);
 	enable_music=0;

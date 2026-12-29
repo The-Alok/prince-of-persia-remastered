@@ -53,7 +53,7 @@ static void add_torch(int cx,int cy,int frame) {
 
 // One possible source per visible cell, including the left-room edge.
 static SDL_Point flame_centers[30];
-static int collect_flames(bool palace) {
+static int collect_flames(bool palace,Uint32 ticks) {
 	if ((!warm_torchlight && !dust_and_embers) || !chtab_addrs[id_chtab_1_flameswordpotion]) return 0;
 	int count=0;
 	bool native=uses_mac_native_full();
@@ -81,7 +81,7 @@ static int collect_flames(bool palace) {
 		SDL_Point center={x+w/2,y+h*3/5};
 		if (warm_torchlight) {
 			if (!count) memset(energy,0,sizeof(energy));
-			add_torch(center.x,center.y,frame);
+			add_torch(center.x,center.y,(frame+ticks)%9);
 		}
 		flame_centers[count++]=center;
 	}
@@ -93,13 +93,18 @@ static int collect_flames(bool palace) {
 #include "room_weather.inc"
 
 bool compose_room_lighting(SDL_Surface *source, SDL_Surface *dest) {
+	return compose_room_preview(source,dest,0);
+}
+
+// A menu may advance the visual effects independently of the simulation.
+bool compose_room_preview(SDL_Surface *source, SDL_Surface *dest, Uint32 ticks) {
 	if (!source || !dest || source==dest || !offscreen_surface ||
 	    offscreen_surface->h!=LIGHT_H || source->w!=LIGHT_W || source->h<LIGHT_H ||
 	    dest->w!=source->w || dest->h!=source->h || dest->format->format!=SDL_PIXELFORMAT_RGB24 ||
 	    !drawn_room || drawn_room>ROOMCOUNT || current_level<1 || current_level>14 ||
 	    start_level<0 || is_cutscene || is_ending_sequence || is_blind_mode || is_global_fading) return false;
 	bool palace=custom->tbl_level_type[current_level]!=0;
-	int flames=collect_flames(palace);
+	int flames=collect_flames(palace,ticks);
 	bool lit=warm_torchlight && flames;
 	if (!lit && !ambient_lighting && !dust_and_embers && !drips_and_sunbeams) return false;
 	if (ambient_lighting) prepare_ambient(palace);
@@ -119,9 +124,9 @@ bool compose_room_lighting(SDL_Surface *source, SDL_Surface *dest) {
 	}
 	if (drips_and_sunbeams) {
 		if (palace) draw_sunbeams(dest);
-		else drip_frame(dest);
+		else drip_frame(dest,particle_frame+ticks);
 	}
-	if (dust_and_embers) draw_room_particles(dest,palace,flames);
+	if (dust_and_embers) draw_room_particles(dest,palace,flames,particle_frame+ticks);
 	if (SDL_MUSTLOCK(dest)) SDL_UnlockSurface(dest);
 	return true;
 }

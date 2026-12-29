@@ -3177,6 +3177,9 @@ void draw_overlay(void) {
 		SDL_BlitSurface(overlay_surface, &sdl_rect, merged_surface, &sdl_rect);
 		current_target_surface = saved_target_surface;
 	}
+#ifdef USE_MENU
+	draw_quickload_hold();
+#endif
 }
 
 void update_screen() {
@@ -3893,12 +3896,18 @@ void process_events() {
 	// simultaneous SDL2 KEYDOWN and TEXTINPUT events.)
 	SDL_Event event;
 	while (SDL_PollEvent(&event) == 1) { // while there are still events to be processed
+#ifdef USE_MENU
+		quickload_event(&event);
+#endif
 		switch (event.type) {
 			case SDL_KEYDOWN:
 			{
 				int modifier = event.key.keysym.mod;
 				int scancode = event.key.keysym.scancode;
 
+				if (event.key.repeat && (scancode==SDL_SCANCODE_F9 ||
+				    (is_menu_shown && (scancode==SDL_SCANCODE_RETURN || scancode==SDL_SCANCODE_SPACE ||
+				                       scancode==key_enter)))) break;
 				if (event.key.repeat && scancode==SDL_SCANCODE_M && is_menu_shown) break;
 				if (event.key.repeat && (scancode == SDL_SCANCODE_F5 || scancode == SDL_SCANCODE_F4)
 				    && (trial_level || time_assists_active())) break;
@@ -3984,7 +3993,12 @@ void process_events() {
 
 #ifdef USE_AUTO_INPUT_MODE
 					switch (scancode) {
-						// Keys that are used for keyboard control:
+						// Custom keys (including WASD) must also reclaim control from a gamepad.
+						default:
+							if (scancode!=key_up && scancode!=key_down && scancode!=key_left &&
+							    scancode!=key_right && scancode!=key_action && scancode!=key_jump_left &&
+							    scancode!=key_jump_right && scancode!=key_enter && scancode!=key_esc) break;
+							// fall through
 						case SDL_SCANCODE_LSHIFT:
 						case SDL_SCANCODE_RSHIFT:
 						case SDL_SCANCODE_LEFT:

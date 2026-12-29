@@ -40,14 +40,14 @@ static void mote(SDL_Surface *dst,float x,float y,int strength,bool ember,bool g
 	}
 }
 
-static void draw_room_particles(SDL_Surface *dst,bool palace,int flames) {
+static void draw_room_particles(SDL_Surface *dst,bool palace,int flames,Uint32 frame) {
 	// Stagger birth times and lifespans by room. Each trajectory fades out
 	// before wrapping, with a different starting point on the next cycle.
 	Uint32 room=current_level*31u+drawn_room;
 	for (int i=0;i<64;i++) {
 		Uint32 id=room*701u+i*197u;
 		int life=94+id%73;
-		Uint32 t=particle_frame+id*11u;
+		Uint32 t=frame+id*11u;
 		int age=t%life;
 		Uint32 cycle=t/life;
 		float phase=age*0.06f+(id%97);
@@ -64,7 +64,7 @@ static void draw_room_particles(SDL_Surface *dst,bool palace,int flames) {
 		// Sparks dissipate below the underside of an overhead platform.
 		bool ceiling=row>0 && light_shape(drawn_room,x/64,row-1)!=OPEN_SPACE;
 		for (int i=0;i<3;i++) {
-			Uint32 t=particle_frame+room*7u+x*3u+y+i*11u;
+			Uint32 t=frame+room*7u+x*3u+y+i*11u;
 			int age=t%34;
 			if (age>=22) continue;
 			float drift=sinf((t/34%59)+age*0.24f);

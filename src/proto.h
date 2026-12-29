@@ -748,6 +748,7 @@ void key_press_while_replaying(int* key_ptr);
 void init_lighting(void);
 void advance_room_particles(void);
 int room_drip_impact(void);
+bool compose_room_preview(SDL_Surface *source, SDL_Surface *dest, Uint32 ticks);
 bool compose_room_lighting(SDL_Surface *source, SDL_Surface *dest);
 void redraw_lighting(void);
 void update_lighting(const rect_type* source_rect_ptr);
@@ -765,8 +766,12 @@ void save_level_screenshot(bool want_extras);
 // menu.c
 #ifdef USE_MENU
 void init_menu(void);
-void menu_scroll(int y);
+void quickload_pad_released(int index);
+void quickload_event(const SDL_Event *event);
+void draw_quickload_hold(void);
+bool confirm_quickload(void);
 void draw_menu(void);
+bool controls_open(void);
 void pause_for_guide(void);
 void pause_for_map(void);
 void show_main_menu(void);

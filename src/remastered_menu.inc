@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The overlay is 640x400. Only mouse hit testing uses logical 320x200 units.
-enum { UI_SMALL, UI_BOLD, UI_BODY, UI_TITLE };
-enum { NAVY=0x0c1425, PANEL=0x101d32, GOLD=0xefbc67, IVORY=0xfff1d5, MUTED=0xabbdd6, RULE=0x324863 };
 static SDL_Surface *menu_font;
 static Uint8 advance[4][95];
 static bool font_checked;
@@ -56,7 +54,59 @@ static void caption(int x, int y, int f, int color, const char *s, bool center) 
 	}
 }
 
-#include "gamepad_menu.inc"
+static int type_width(int font,const char *text) {
+	load_menu_type();
+	int width=0;
+	for (;*text;text++) if (*text>=32 && *text<=126)
+		width+=menu_font?advance[font][*text-32]:8;
+	return width;
+}
+
+static bool hover_box(int x,int y,int w,int h) {
+	return have_mouse_input && mouse_x*2>=x && mouse_x*2<x+w && mouse_y*2>=y && mouse_y*2<y+h;
+}
+
+static bool menu_list(int x,int y,int w,int step,int count,int *selected) {
+	if (menu_control_y && !have_mouse_input) {
+		play_menu_sound(sound_21_loose_shake_2);
+		if (menu_control_y < -1) *selected=0;
+		else if (menu_control_y > 1) *selected=count-1;
+		else *selected=(*selected+count+menu_control_y)%count;
+	}
+	if (!hover_box(x,y,w,count*step)) return false;
+	*selected=(mouse_y*2-y)/step;
+	return mouse_clicked;
+}
+
+static void list_row(int x,int y,int w,int h,const char *name,const char *hint,bool focus) {
+	if (focus) {
+		paint(x,y,w,h-2,0x303044);
+		paint(x,y,3,h-2,GOLD);
+	}
+	caption(x+14,y+h/2,UI_BOLD,focus?GOLD:IVORY,name,false);
+	caption(x+w-16-type_width(UI_SMALL,hint),y+h/2,UI_SMALL,focus?GOLD:MUTED,hint,false);
+}
+
+static const char *pad_hint(const char *keyboard, const char *action) {
+	static char hint[96];
+	if (!is_joyst_mode) return keyboard;
+	snprintf(hint,sizeof(hint),"%s   %s      %s   Back",pad_label(sdl_controller_,SOUTH),action,pad_label(sdl_controller_,EAST));
+	return hint;
+}
+
+static void footer(const char *keys) {
+	paint(0,362,640,38,PANEL);
+	paint(0,362,640,1,RULE);
+	caption(320,381,UI_SMALL,MUTED,pad_hint(keys,"Select"),true);
+}
+
+static bool back_link(void) {
+	bool hover=hover_box(14,6,90,40);
+	caption(24,26,UI_BOLD,hover?IVORY:GOLD,"< Back",false);
+	return hover && mouse_clicked;
+}
+
+
 #include "move_guide.inc"
 
 static void diamond(int x,int y,int r,int color) {
@@ -136,8 +186,10 @@ static void skyline(void) {
 	}
 }
 
-enum { HOME_CONTINUE, HOME_NEW, HOME_LOAD, HOME_SETTINGS, HOME_TRIALS, HOME_INTRO, HOME_CREDITS, HOME_STATS, HOME_GUIDE, HOME_QUIT };
-static const char *home_labels[]={"Continue","New game","Load game","Settings","Time trials","Original intro","Credits","Statistics","How to play","Quit game"};
+enum { HOME_CONTINUE, HOME_NEW, HOME_LOAD, HOME_SETTINGS, HOME_TRIALS, HOME_EXTRAS, HOME_QUIT,
+       HOME_GUIDE, HOME_STATS, HOME_INTRO, HOME_CREDITS, HOME_BACK };
+static const char *home_labels[]={"Continue","New game","Load game","Settings","Time trials","Extras","Quit game",
+                                  "How to play","Statistics","Original intro","Credits","Back"};
 
 #include "trial_menu.inc"
 
@@ -171,6 +223,8 @@ static void choose_home(int action) {
 			trial_read();
 			drawn_menu=MENU_TRIALS;
 			break;
+		case HOME_EXTRAS: group=EXTRAS; home_index=HOME_GUIDE; break;
+		case HOME_BACK: group=ROOT; home_index=HOME_EXTRAS; break;
 		case HOME_INTRO: home_intro=true; need_close_menu=true; break;
 		case HOME_CREDITS: drawn_menu=3; break;
 		case HOME_STATS: open_statistics(); break;
@@ -182,49 +236,104 @@ static void choose_home(int action) {
 	}
 }
 
+static void close_group(void) {
+	if (home) { group=ROOT; home_index=HOME_EXTRAS; }
+	else pause_menu_clicked(&(pause_menu_item_type){.id=GROUP_BACK});
+}
+
+static const char *pack_name(void) {
+	return num_available_paks?available_paks[graphics_pack_index].name:"Default";
+}
+
+static void room_preview(int y) {
+	// Scale only the live 640x384 playfield. Menu and status pixels never
+	// enter this pass. Rebuild from the clean source on every toggle.
+	SDL_Surface *frame=onscreen_surface_;
+#ifdef USE_LIGHTING
+	if (compose_room_preview(frame,merged_surface,(SDL_GetTicks()-preview_start)/83))
+		frame=merged_surface;
+#endif
+	paint(300,y-4,328,200,RULE);
+	paint(302,y-2,324,196,NAVY);
+	SDL_Rect src={0,0,640,384},dest={304,y,320,192};
+	if (frame) SDL_BlitScaled(frame,&src,overlay_surface,&dest);
+	for (int i=0;i<2;i++) for (int j=0;j<2;j++) {
+		int x=300+326*i, edge=y-4+198*j;
+		paint(x-i*11,edge,13,2,GOLD);
+		paint(x,edge-j*11,2,13,GOLD);
+	}
+}
+
+static void pause_side(void) {
+	char text[100];
+	int seconds=rem_min<0 ? -(rem_min+1)*60+(719-rem_tick)/12 : MAX(0,(rem_min-1)*60+(rem_tick+11)/12);
+	snprintf(text,sizeof(text),"Level %02d     /     %02d:%02d     /     HP %d/%d",current_level,seconds/60,seconds%60,hitp_curr,hitp_max);
+	if (trial_level) {
+		char time[32];
+		trial_time(time,sizeof(time),trial_ticks);
+		snprintf(text,sizeof(text),"Time trial     /     Level %02d     /     %s",trial_level,time);
+	}
+	caption(464,55,UI_BOLD,GOLD,text,true);
+	room_preview(84);
+	caption(464,306,UI_BOLD,IVORY,pack_name(),true);
+	snprintf(text,sizeof(text),"%s filter   /   %s",video_filter_name(),replaying?"Replay":trial_level?"Time trial":mode_names[active_mode]);
+	caption(464,332,UI_SMALL,MUTED,text,true);
+}
+
+static enum menu_group pause_group(int id) {
+	switch (id) {
+		case PAUSE_MENU_MANUAL_SAVE: case PAUSE_MENU_MANUAL_LOAD:
+		case PAUSE_MENU_SAVE_GAME: case PAUSE_MENU_LOAD_GAME: return SAVES;
+		case PAUSE_MENU_GUIDE: case PAUSE_MENU_STATS: return EXTRAS;
+		case GROUP_BACK: return group;
+		default: return ROOT;
+	}
+}
+
+static const char *pause_hint(int id) {
+	int action=PAD_NONE;
+	const char *key="";
+	switch (id) {
+		case PAUSE_MENU_SAVE_GAME: action=PAD_SAVE; key="F6"; break;
+		case PAUSE_MENU_LOAD_GAME: return is_joyst_mode?pad_label(sdl_controller_,SOUTH):"F9";
+		case PAUSE_MENU_REWIND: action=PAD_REWIND; key="F5"; break;
+		case PAUSE_MENU_GUIDE: key="F1"; break;
+		case PAUSE_MENU_MAP: key="M"; break;
+		case PAUSE_MENU_RESTART_LEVEL: if (trial_level) { action=PAD_RETRY; key="F4"; } break;
+		case PAUSE_EXTRAS: case PAUSE_SAVES: case PAUSE_MENU_SETTINGS: return ">";
+	}
+	if (!is_joyst_mode) return key;
+	if (action!=PAD_NONE) for (int i=0;i<PAD_INPUTS;i++)
+		if (pad_map[i]==action) return pad_label(sdl_controller_,i);
+	return "";
+}
+
 static void draw_root_menu(void) {
-	const char *pack=num_available_paks?available_paks[graphics_pack_index].name:"Default";
-	char buf[128];
-	int ids[COUNT(pause_menu_items)+COUNT(home_labels)], count=0, selected=0;
-	int x=home?32:194, width=252, top=home?110:85, step=home?32:27;
+	static const char *titles[]={"Paused","Save & load","Extras"};
+	int ids[COUNT(pause_menu_items)+COUNT(home_labels)],count=0,selected=0;
+	paint(0,0,640,400,NAVY);
+	int top=88;
 	if (home) {
-		paint(0,0,640,400,NAVY);
 		skyline();
-		caption(158,51,UI_TITLE,IVORY,"Prince of Persia",true);
-		paint(40,84,38,1,GOLD); paint(238,84,38,1,GOLD);
-		caption(158,84,UI_BOLD,GOLD,"R E M A S T E R E D",true);
+		if (group==ROOT) {
+			caption(158,51,UI_TITLE,IVORY,"Prince of Persia",true);
+			paint(40,84,38,1,GOLD); paint(238,84,38,1,GOLD);
+			caption(158,84,UI_BOLD,GOLD,"R E M A S T E R E D",true);
+			top=110;
+		}
 		for (int i=0;i<COUNT(home_labels);i++) {
+			if ((group==EXTRAS)!=(i>=HOME_GUIDE)) continue;
 			if (i==HOME_TRIALS && use_custom_levelset) continue;
-			if ((i==HOME_CONTINUE && !latest) || (i==HOME_LOAD && !enable_quicksave && !latest)) continue;
+			if (!latest && (i==HOME_CONTINUE || i==HOME_LOAD)) continue;
 			if (home_index==i) selected=count;
 			ids[count++]=i;
 		}
-		paint(0,362,640,38,PANEL);
-		paint(0,362,640,1,RULE);
-		caption(28,381,UI_SMALL,MUTED,pack,false);
-		caption(320,381,UI_SMALL,MUTED,pad_hint("Enter   Select      Esc   Back","Select"),true);
-		caption(560,381,UI_SMALL,GOLD,"v" REMASTERED_VERSION,true);
 	} else {
-		draw_rect_with_alpha(&screen_rect,color_0_black,126);
-		draw_rect_with_alpha(bottom_text_rect(),color_0_black,0);
-		paint(172,9,296,365,NAVY);
-		paint(172,9,296,2,GOLD);
-		caption(replaying?320:268,33,UI_TITLE,IVORY,"Paused",true);
-		if (!replaying) caption(402,35,UI_SMALL,MUTED,trial_level?"Time trial":mode_names[active_mode],true);
-		int seconds=rem_min<0 ? -(rem_min+1)*60+(719-rem_tick)/12 : MAX(0,(rem_min-1)*60+(rem_tick+11)/12);
-		snprintf(buf,sizeof(buf),"Level %d     /     %02d:%02d     /     HP %d/%d",current_level,seconds/60,seconds%60,hitp_curr,hitp_max);
-		if (trial_level) {
-			char time[32];
-			trial_time(time,sizeof(time),trial_ticks);
-			snprintf(buf,sizeof(buf),"Level %02d    /    %s",trial_level,time);
-		}
-		caption(320,65,UI_SMALL,GOLD,buf,true);
-		paint(194,79,252,1,RULE);
-		paint(194,333,252,1,RULE);
-		snprintf(buf,sizeof(buf),"F7  %s     /     F8  %s",video_filter_name(),pack);
-		caption(320,353,UI_SMALL,MUTED,pad_hint(buf,"Select"),true);
+		pause_side();
 		for (int i=0;i<COUNT(pause_menu_items);i++) {
 			pause_menu_item_type *item=&pause_menu_items[i];
+			if (pause_group(item->id)!=group || (item->id==GROUP_BACK && group==ROOT)) continue;
+			if (item->id==PAUSE_MENU_MANUAL_LOAD && !latest) continue;
 			if (item->id==PAUSE_MENU_TRIAL_LEVELS && !trial_level) continue;
 			if (item->id==PAUSE_MENU_MAP && !map_available()) continue;
 			if (item->id==PAUSE_MENU_REWIND && !rewind_available()) continue;
@@ -233,48 +342,31 @@ static void draw_root_menu(void) {
 			ids[count++]=i;
 		}
 	}
-	if (!home) step=244/count;
-	else step=MIN(step,244/count);
-	if (menu_control_y && !have_mouse_input) {
-		play_menu_sound(sound_21_loose_shake_2);
-		if (menu_control_y < -1) selected=0;
-		else if (menu_control_y > 1) selected=count-1;
-		else selected=(selected+count+menu_control_y)%count;
+	if (!home || group!=ROOT) {
+		caption(152,43,UI_TITLE,IVORY,titles[group],true);
+		paint(26,72,252,1,RULE);
+		diamond(152,72,4,GOLD);
 	}
-	bool click=false;
-	for (int i=0;i<count;i++) {
-		int y=top+i*step;
-		rect_type hit={y/2,x/2,(y+step)/2,(x+width)/2};
-		if (have_mouse_input && is_mouse_over_rect(&hit)) {
-			selected=i;
-			click=mouse_clicked;
-		}
+	footer(home?"Enter   Select      Esc   Back":"Enter   Select      Esc   Back      F7   Filter      F8   Graphics");
+	if (home) {
+		caption(24,381,UI_SMALL,MUTED,pack_name(),false);
+		caption(566,381,UI_SMALL,GOLD,"v" REMASTERED_VERSION,true);
 	}
+	int step=MIN(40,(354-top)/count);
+	bool click=menu_list(26,top,252,step,count,&selected);
 	for (int i=0;i<count;i++) {
-		int y=top+i*step, id=ids[i];
-		bool focus=i==selected;
-		if (focus) {
-			paint(x,y,width,step-1,0x303044);
-			paint(x,y,3,step-1,GOLD);
-			diamond(x+width-16,y+step/2,4,GOLD);
-		}
+		int id=ids[i],action=home?id:pause_menu_items[id].id;
 		const char *name=home?home_labels[id]:pause_menu_items[id].text;
+		const char *hint=home?(id==HOME_SETTINGS || id==HOME_EXTRAS?">":""):pause_hint(action);
+		char label[48];
 #ifdef USE_QUICKSAVE
 		if (home && id==HOME_CONTINUE) {
-			snprintf(buf,sizeof(buf),"Continue     /     Level %u",cards[latest-1].level_no);
-			name=buf;
+			snprintf(label,sizeof(label),"Level %u",cards[latest-1].level_no);
+			hint=label;
 		}
 #endif
-		if (!home && trial_level && pause_menu_items[id].id==PAUSE_MENU_RESTART_LEVEL)
-			name=is_joyst_mode?"Retry trial":"Retry trial  (F4)";
-		if (!home && is_joyst_mode) {
-			if (pause_menu_items[id].id==PAUSE_MENU_MAP) name="Exploration map";
-			if (pause_menu_items[id].id==PAUSE_MENU_GUIDE) name="How to play";
-			if (pause_menu_items[id].id==PAUSE_MENU_REWIND) name="Rewind";
-			if (pause_menu_items[id].id==PAUSE_MENU_SAVE_GAME) name="Quicksave";
-			if (pause_menu_items[id].id==PAUSE_MENU_LOAD_GAME) name="Quickload";
-		}
-		caption(x+15,y+step/2,UI_BOLD,focus?GOLD:IVORY,name,false);
+		if (!home && trial_level && action==PAUSE_MENU_RESTART_LEVEL) name="Retry trial";
+		list_row(26,top+i*step,252,step,name,hint,i==selected);
 	}
 	int id=ids[selected];
 	if (home) home_index=id;

@@ -24,12 +24,16 @@ def run_in(tmp, level):
     work = Path(tmp)
     shutil.copytree(root/'data', work/'data')
     shutil.copy2(root/'SDLPoP.ini', work)
+    (work/'doc/images').mkdir(parents=True)
+    shutil.copy2(root/'doc/images/launcher-type.png', work/'doc/images')
     binary = work/'test'
     subprocess.run(['/usr/bin/gcc', '-D_GNU_SOURCE=1', '-std=c99', '-Wall', '-I', src,
                     Path(__file__).with_suffix('.c'), *objects, '-Wl,--wrap=check_quick_op',
-                    '-Wl,--wrap=process_key', '-o', binary, *flags, '-lm'], check=True)
+                    '-Wl,--wrap=process_key', '-Wl,--wrap=SDL_RenderPresent',
+                    '-Wl,--wrap=SDL_GetMouseState', '-o', binary, *flags, '-lm'], check=True)
     env = dict(os.environ, HOME=tmp, SDLPOP_SAVE_PATH=tmp, SDL_VIDEODRIVER='dummy',
-               SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER='software', SLOT_CAPTURE=str(out/'menu.png'))
+               SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER='software', SLOT_CAPTURE=str(out/'menu.png'),
+               HOLD_CAPTURE=str(out/'hold.png'))
     env['SAVE_TEST_LEVEL'] = level
     subprocess.run([binary, 'megahit', level, 'mute'], cwd=work, env=env, check=True, timeout=60)
     # Launch through the actual Play tab. Slot 6 was newest but is truncated.

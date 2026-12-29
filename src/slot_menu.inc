@@ -1,6 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pause overlay uses 320x200 logical coordinates, previews use physical pixels.
+#include <time.h>
 static SaveSlot cards[AUTO_SLOT];
+
+static void slot_labels(const SaveSlot *slot,char date[32],char played[40]) {
+	SlotTiming t=slot_timing(slot);
+	time_t when=(time_t)t.saved_at;
+	struct tm *local=when>0?localtime(&when):NULL;
+	if (!local || !strftime(date,32,"%Y-%m-%d   %H:%M",local))
+		SDL_strlcpy(date,"Date unavailable",32);
+	if (slot->version<3) {
+		SDL_strlcpy(played,"Playtime unavailable",40);
+		return;
+	}
+	uint64_t seconds=t.played_ticks/BASE_FPS;
+	snprintf(played,40,"Played  %02llu:%02u:%02u",(unsigned long long)(seconds/3600),
+	         (unsigned)(seconds/60%60),(unsigned)(seconds%60));
+}
 static int card_status[AUTO_SLOT], selected_card, confirm_card;
 static bool saving_game;
 
@@ -23,10 +39,13 @@ static void open_slots(bool save) {
 }
 
 static void draw_slots(void) {
-	draw_rect_with_alpha(&screen_rect, color_0_black, 220);
-	rect_type title = {5, 0, 17, 320}, hint = {181, 0, 199, 320};
-	show_text_with_color(&title, halign_center, valign_top,
-		saving_game ? "SAVE GAME" : "LOAD GAME", color_15_brightwhite);
+	paint(0,0,640,400,NAVY);
+	caption(320,23,UI_TITLE,IVORY,saving_game?"Save game":"Load game",true);
+	if (back_link()) {
+		if (confirm_card>=0) confirm_card=-1;
+		else drawn_menu=0;
+		return;
+	}
 	int previous = selected_card;
 	bool has_auto = !saving_game && card_status[SLOT_COUNT] == 1;
 	int rows = has_auto ? 4 : 3;
@@ -35,58 +54,69 @@ static void draw_slots(void) {
 	selected_card = MIN(SLOT_COUNT, row * 2 + selected_card % 2);
 	int clicked = -1;
 	for (int i = 0; i < SLOT_COUNT; ++i) {
-		int x = 6 + (i % 2) * 156, y = 19 + (i / 2) * 53;
-		rect_type box = {y, x, y + 48, x + 151};
+		int x=12+(i%2)*312,y=46+(i/2)*96;
+		rect_type box={y/2,x/2,(y+92)/2,(x+304)/2};
 		if (have_mouse_input && is_mouse_over_rect(&box)) {
-			selected_card = i;
-			if (mouse_clicked) clicked = i;
+			selected_card=i;
+			if (mouse_clicked) clicked=i;
 		}
-		SDL_Rect area = {2*x, 2*y, 302, 96};
-		SDL_FillRect(overlay_surface, &area, SDL_MapRGBA(overlay_surface->format, 19, 29, 48, 255));
-		SaveSlot* s = &cards[i];
+		paint(x,y,304,92,PANEL);
+		SaveSlot *s=&cards[i];
 		char label[96];
-		rect_type info = {y+6, x+3, y+44, x+148};
-		if (card_status[i] == 1) {
-			SDL_Surface* image = SDL_CreateRGBSurfaceWithFormatFrom(s->preview,
-				SLOT_W, SLOT_H, 24, SLOT_W * 3, SDL_PIXELFORMAT_RGB24);
+		int cx=x+220;
+		if (card_status[i]==1) {
+			SDL_Surface *image=SDL_CreateRGBSurfaceWithFormatFrom(s->preview,
+				SLOT_W,SLOT_H,24,SLOT_W*3,SDL_PIXELFORMAT_RGB24);
 			if (image) {
-				SDL_Rect dest = {2*x+8, 2*y+8, SLOT_W, SLOT_H};
-				SDL_BlitSurface(image, NULL, overlay_surface, &dest);
+				SDL_Rect dest={x+8,y+6,SLOT_W,SLOT_H};
+				SDL_BlitSurface(image,NULL,overlay_surface,&dest);
 				SDL_FreeSurface(image);
 			}
-			info.left = x+70;
-			snprintf(label, sizeof(label), "SLOT %d\nLEVEL %u\nHP %u/%u\n%02u:%02u",
-				i+1, s->level_no, s->health, s->capacity, s->seconds/60, s->seconds%60);
+			char date[32],played[40];
+			slot_labels(s,date,played);
+			snprintf(label,sizeof(label),"Slot %02d   /   Level %02u",i+1,s->level_no);
+			caption(cx,y+14,UI_BOLD,GOLD,label,true);
+			snprintf(label,sizeof(label),"HP %u/%u    %02u:%02u",s->health,s->capacity,s->seconds/60,s->seconds%60);
+			caption(cx,y+35,UI_SMALL,MUTED,label,true);
+			caption(cx,y+55,UI_SMALL,IVORY,date,true);
+			caption(cx,y+75,UI_SMALL,MUTED,played,true);
 		} else {
-			snprintf(label, sizeof(label), "SLOT %d\n%s", i+1, card_status[i] ? "UNREADABLE" : "EMPTY");
+			snprintf(label,sizeof(label),"Slot %02d",i+1);
+			caption(x+152,y+30,UI_BOLD,GOLD,label,true);
+			caption(x+152,y+58,UI_BODY,MUTED,card_status[i]?"Unreadable":"Empty",true);
 		}
-		show_text_with_color(&info, halign_center, valign_middle, label, color_15_brightwhite);
 	}
 	if (has_auto) {
-		SaveSlot* s = &cards[SLOT_COUNT];
-		rect_type bar = {175,6,196,313};
+		SaveSlot *s=&cards[SLOT_COUNT];
+		rect_type bar={167,6,183,314};
 		if (have_mouse_input && is_mouse_over_rect(&bar)) {
-			selected_card = SLOT_COUNT;
-			if (mouse_clicked) clicked = selected_card;
+			selected_card=SLOT_COUNT;
+			if (mouse_clicked) clicked=selected_card;
 		}
-		char label[96];
-		snprintf(label,sizeof(label),"AUTOSAVE   /   LEVEL %u   /   %s",s->level_no,mode_names[s->mode]);
-		draw_rect_with_alpha(&bar,color_0_black,220);
-		show_text_with_color(&bar,halign_center,valign_middle,label,color_15_brightwhite);
-		if (selected_card == SLOT_COUNT) draw_rect_contours(&bar,color_14_brightyellow);
+		char label[96],date[32],played[40];
+		slot_labels(s,date,played);
+		snprintf(label,sizeof(label),"Autosave   /   Level %02u   /   %s",s->level_no,mode_names[s->mode]);
+		paint(12,334,616,32,PANEL);
+		caption(26,350,UI_BOLD,GOLD,label,false);
+		caption(358,350,UI_SMALL,IVORY,date,true);
+		caption(535,350,UI_SMALL,MUTED,played,true);
 	}
 	if (previous != selected_card) confirm_card = -1;
-	int x = 6 + selected_card%2*156, y = 19 + selected_card/2*53;
-	rect_type focus = {y, x, y+48, x+151};
-	if (selected_card < SLOT_COUNT) draw_rect_contours(&focus, color_14_brightyellow);
+	bool automatic=selected_card==SLOT_COUNT;
+	int x=12+selected_card%2*312,y=46+selected_card/2*96;
+	int w=automatic?616:304,h=automatic?32:92;
+	paint(x,y,w,2,GOLD);
+	paint(x,y+h-2,w,2,GOLD);
+	paint(x,y,2,h,GOLD);
+	paint(x+w-2,y,2,h,GOLD);
 	const char* blocked = NULL;
 #ifdef USE_REPLAY
-	if (replaying || recording) blocked = "UNAVAILABLE DURING REPLAYS";
+	if (replaying || recording) blocked = "Unavailable during replays";
 #endif
 	if (saving_game && (Kid.alive >= 0 || (is_feather_fall && !fixes->fix_quicksave_during_feather)))
-		blocked = "CANNOT SAVE RIGHT NOW";
+		blocked = "Cannot save right now";
 	if (!saving_game && card_status[selected_card] != 1)
-		blocked = card_status[selected_card] ? "CANNOT READ THIS SAVE" : "EMPTY SLOT";
+		blocked = card_status[selected_card] ? "Cannot read this save" : "Empty slot";
 	if (!blocked && (pressed_enter || clicked == selected_card)) {
 		if (saving_game && card_status[selected_card] && confirm_card != selected_card)
 			confirm_card = selected_card;
@@ -96,10 +126,8 @@ static void draw_slots(void) {
 		}
 	}
 	const char* help = blocked ? blocked : confirm_card >= 0 ?
-		"SELECT AGAIN TO OVERWRITE" : "SELECT A SLOT";
+		"Select again to overwrite" : "Select a slot";
 	if (!saving_game && !blocked && card_status[selected_card]==1)
 		help=mode_names[cards[selected_card].mode];
-	if (has_auto && selected_card < SLOT_COUNT && card_status[selected_card]==1 && !blocked)
-		show_text_with_color(&title, halign_right, valign_top, help, color_7_lightgray);
-	if (!has_auto) show_text_with_color(&hint, halign_center, valign_top, help, color_15_brightwhite);
+	caption(320,383,UI_SMALL,confirm_card>=0?GOLD:MUTED,help,true);
 }

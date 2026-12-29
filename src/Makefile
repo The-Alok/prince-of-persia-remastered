@@ -56,15 +56,15 @@ pack_install.o: pack_install.h pack_downloads.inc
 pak.o: pack_catalog.h
 
 seg000.o: save_slots.inc
-menu.o: slot_menu.inc
+menu.o: slot_menu.inc quickload_hold.inc
 menu.o: remastered_menu.inc move_guide.inc
 menu.o: presets.inc
 menu.o seg000.o seg003.o launcher.o: presets.h save_slots.h
 menu.o seg000.o seg009.o launcher.o: gamepad.h
 seg009.o: gamepad.inc
-menu.o: gamepad_menu.inc
+menu.o: gamepad_menu.inc settings_menu.inc
 launcher.o: launcher_gamepad.inc
-seg000.o seg003.o seg006.o seg009.o menu.o: rewind.h
+options.o seg000.o seg003.o seg006.o seg009.o menu.o: rewind.h
 seg000.o: rewind.inc
 menu.o seg000.o seg003.o: exploration.h
 seg000.o: exploration.inc statistics.inc achievements.inc

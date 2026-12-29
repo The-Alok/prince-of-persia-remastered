@@ -25,7 +25,8 @@ void __wrap_check_quick_op(void) {
 		return;
 	}
 	assert(!strcmp(graphics_pack_name,getenv("LIGHT_PACK")));
-	assert(!warm_torchlight && !ambient_lighting && !dust_and_embers && !drips_and_sunbeams);
+	assert(warm_torchlight && !ambient_lighting && dust_and_embers && drips_and_sunbeams && enable_fade && enable_flash);
+	warm_torchlight=dust_and_embers=drips_and_sunbeams=0;
 	SDL_Surface *src=onscreen_surface_, *dst=merged_surface;
 	assert(src->w==640 && src->h==400 && dst->pitch==src->pitch);
 	size_t size=src->pitch*400,scene=src->pitch*384;

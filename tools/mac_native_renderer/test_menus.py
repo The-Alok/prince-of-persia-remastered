@@ -22,42 +22,49 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-Wl,--wrap=key_test_quit', '-Wl,--wrap=SDL_RenderPresent', '-o', binary, *flags, '-lm'], check=True)
     # Each script runs in a fresh process. Reopen the Adventure level autosave.
     scripts = [
-        '.DDDE.E{', '.DDDE.E}', '.DDDE.I.E>', '.DDDE.O', '.DDDE.UE<',
+        '.DE.6',  # damaged slots must not unlock Continue or Load game
+        '.E.E*',  # paused live room and protected pack switches
+        '.DE.E.DDLDDDLLDDE..LE.BB.UE.E|',  # restore after disabling assists and ambience
+        '.DDE.E{', '.DDE.E}', '.DDE.I.E>', '.DDE.O', '.DDE.UE<',
         ".E.E$",  # unlocks and transient notices
-        ".UUUE.L.k",  # existing statistics in a fresh process
-        ".DDE.E.DDDDDDL.uBB.UUE.E;",  # silent unlocks
-        ".UUUE.iR.jB.DDDE.E=",  # main menu statistics and lifetime counters
-        ".UUUE.l",  # reopen stats from a second process with a Continue slot
+        ".UUE.DE.L.k",  # existing statistics in a fresh process
+        ".DE.E.DDDDDDL.uBB.UE.E;",  # silent unlocks
+        ".UUE.DE.iR.jB.B.UUUE.E=",  # main menu statistics and lifetime counters
+        ".UUE.DE.l",  # reopen stats from a second process with a Continue slot
         ".E.E:",  # damaged statistics are never overwritten
-        ".DDE.E.DDDDDRR.xBB.UUE.E+",  # environmental audio volume
-        ".DDE.DDE.DDDDDDDDR.tDR.vDR.wDR.zBB.UUE.E&",  # warm torchlight from Visuals
+        ".DE.E.DDDDDLR.xBB.UE.E+",  # environmental audio volume
+        ".DE.DDE.DDDDDDDDLR.tDR.vDLR.wDLR.zBB.UE.E&",  # warm torchlight from Visuals
         ".E.E#",  # exploration map
-        '.UUE.aR.bR.cB.DDE.E?',  # guide from main menu, then F1 in game
+        '.UUE.E.aR.bR.cB.B.UUUE.E?',  # guide from main menu, then F1 in game
         '.E.E^',  # rewind during the real level loop
-        '.DDE.E.DDR.NBB.UUE.E~',  # opt into assists and enter Remastered
-        '.DDE.DDDDDE.W.QRB.B.UUE.E%',  # edit the south button and test hotplug
+        '.DE.E.DDLR.NBB.UE.E~',  # toggle assists and enter Remastered
+        '.DE.DDDDE.8%.W.QLB.B.UE.E%',  # edit the south button and test hotplug
         '.E.UE1', '.E.DDE4', '.E.DDDE0', '.E.VE2', '.E.DE3', '.DDE.UZE@',
-        '.MDE.ABDE.SDDE.RGBB.DDDE.CBUUUUUE.E.PDDDDDE..TB.B',  # settings, pack switch, cancel restart
+        '.MDE.SDDE.RGBB.DDE.DDDE.CB.B.UUUE.E.PDE.SDDE.9BB.DDE..TB.B',  # settings, pack switch, cancel restart
         '.HE!',                 # Continue
         '.DDE.AE!',             # Load game
-        '.DE.E.PUUE..LE.HE!',     # new game, return to main menu, Continue
-        '.DDDDDEI',              # original intro
+        '.DE.E.PUE..LE.HE!',     # new game, return to main menu, Continue
+        '.DDDDDE.DDEI',              # original intro
         'JK!',                  # gamepad A on Continue
     ]
-    scripts += ['.DDDE.'+'D'*i+'E[' for i in range(14)]
+    scripts += ['.DDE.'+'D'*i+'E[' for i in range(14)]
     for keys in scripts:
-        isolated = {'{':'trial-back','}':'bad-trials','[':'trial-levels','>':'trials','O':'trials','<':'final','$':'badges','k':'badges',';':'silent','=':'statistics','l':'statistics',':':'damaged','+':'audio','&':'torchlight', '#':'map', '~':'assist', '^':'rewind', '?':'guide', '@':'3'}
+        isolated = {'6':'invalid-slots','|':'reset','*':'preview','{':'trial-back','}':'bad-trials','[':'trial-levels','>':'trials','O':'trials','<':'final','$':'badges','k':'badges',';':'silent','=':'statistics','l':'statistics',':':'damaged','+':'audio','&':'torchlight', '#':'map', '~':'assist', '^':'rewind', '?':'guide', '@':'3'}
         saves = work/isolated.get(keys[-1], keys[-1] if keys[-1].isdigit() else 'campaign')
-        saves.mkdir(exist_ok=True)
+        # The engine locates SDLPoP.cfg under HOME independently of save slots.
+        (saves/'.SDLPoP').mkdir(parents=True, exist_ok=True)
+        if keys.endswith('6'):
+            for n in (1,7):
+                (saves/f'PPR-SLOT-{n}.SAV').write_bytes(b'truncated')
         if keys.endswith('}'):
             (saves/'PPR-TRIALS.DAT').write_bytes(b'unknown')
         if keys.endswith(':'):
             (saves/'PPR-STATS.DAT').write_bytes(b'damaged')
-        env = dict(os.environ, HOME=tmp, SDLPOP_SAVE_PATH=str(saves), SDL_VIDEODRIVER='dummy',
+        env = dict(os.environ, HOME=str(saves), SDLPOP_SAVE_PATH=str(saves), SDL_VIDEODRIVER='dummy',
                    SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER='software',
                    MENU_OUTPUT=str(out), MENU_INPUT=keys)
         if keys.endswith('['):
-            env['TRIAL_TEST_LEVEL']=str(keys.count('D')-2)
+            env['TRIAL_TEST_LEVEL']=str(keys.count('D')-1)
         subprocess.run([binary, 'mute'], cwd=work, env=env, check=True, timeout=20)
         if keys.endswith(':'):
             assert (saves/'PPR-STATS.DAT').read_bytes()==b'damaged'

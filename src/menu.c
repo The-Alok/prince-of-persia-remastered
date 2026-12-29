@@ -31,49 +31,17 @@ The authors of this program may be contacted at https://forum.princed.org
 
 #ifdef USE_MENU
 
-byte arrowhead_up_image_data[];
-byte arrowhead_down_image_data[];
-byte arrowhead_left_image_data[];
-byte arrowhead_right_image_data[];
-image_type* arrowhead_up_image;
-image_type* arrowhead_down_image;
-image_type* arrowhead_left_image;
-image_type* arrowhead_right_image;
-
-void load_arrowhead_images(void) {
-	// Make a dummy palette for decode_image().
-	dat_pal_type dat_pal;
-	memset(&dat_pal, 0, sizeof(dat_pal));
-	dat_pal.vga[1].r = dat_pal.vga[1].g = dat_pal.vga[1].b = 0x3F; // white
-	if (arrowhead_up_image == NULL) {
-		arrowhead_up_image = decode_image((image_data_type*) arrowhead_up_image_data, &dat_pal);
-	}
-	if (arrowhead_down_image == NULL) {
-		arrowhead_down_image = decode_image((image_data_type*) arrowhead_down_image_data, &dat_pal);
-	}
-//	dat_pal.vga[1] = vga_palette[color_7_lightgray];
-	if (arrowhead_left_image == NULL) {
-		arrowhead_left_image = decode_image((image_data_type*) arrowhead_left_image_data, &dat_pal);
-	}
-	if (arrowhead_right_image == NULL) {
-		arrowhead_right_image = decode_image((image_data_type*) arrowhead_right_image_data, &dat_pal);
-	}
-}
-
 #define MAX_MENU_ITEM_LENGTH 32
 
 typedef struct pause_menu_item_type pause_menu_item_type;
 struct pause_menu_item_type {
 	int id;
-	pause_menu_item_type* previous;
-	pause_menu_item_type* next;
 	void* required;
 	char text[MAX_MENU_ITEM_LENGTH];
 };
 
 enum pause_menu_item_ids {
 	PAUSE_MENU_RESUME,
-	PAUSE_MENU_CHEATS,
 	PAUSE_MENU_MANUAL_SAVE,
 	PAUSE_MENU_MANUAL_LOAD,
 	PAUSE_MENU_SAVE_GAME,
@@ -86,7 +54,6 @@ enum pause_menu_item_ids {
 	PAUSE_MENU_MAP,
 	PAUSE_MENU_STATS,
 	PAUSE_MENU_RESTART_GAME,
-	PAUSE_MENU_QUIT_GAME,
 	SETTINGS_MENU_GENERAL,
 	SETTINGS_MENU_GAMEPLAY,
 	SETTINGS_MENU_VISUALS,
@@ -94,9 +61,19 @@ enum pause_menu_item_ids {
 	SETTINGS_MENU_LEVEL_CUSTOMIZATION,
 	SETTINGS_MENU_BACK,
 	SETTINGS_MENU_CONTROLS,
-	SETTINGS_MENU_GAMEPAD,
+	PAUSE_SAVES, PAUSE_EXTRAS, GROUP_BACK,
 };
+enum menu_group { ROOT, SAVES, EXTRAS };
+static enum menu_group group;
 static int pad_row;
+static bool gamepad_tab;
+static Uint32 preview_start;
+static void paint(int x,int y,int w,int h,unsigned rgb);
+static void caption(int x,int y,int f,int color,const char *s,bool center);
+static bool back_link(void);
+static const char *pad_hint(const char *keyboard, const char *action);
+enum { UI_SMALL, UI_BOLD, UI_BODY, UI_TITLE };
+enum { NAVY=0x0c1425, PANEL=0x101d32, GOLD=0xefbc67, IVORY=0xfff1d5, MUTED=0xabbdd6, RULE=0x324863 };
 enum { MENU_GUIDE=6, MENU_MAP, MENU_STATS, MENU_TRIALS, MENU_TRIAL_RESULT };
 static bool map_requested,map_closeup;
 static bool guide_requested;
@@ -114,31 +91,31 @@ void pause_for_guide(void) {
 }
 
 pause_menu_item_type pause_menu_items[] = {
-		{.id = PAUSE_MENU_RESUME,        .text = "Resume"},
-		// TODO: Add a cheats menu, where you can choose a cheat from a list?
-		/*{.id = PAUSE_MENU_CHEATS,        .text = "CHEATS", .required = &cheats_enabled},*/
-#ifdef USE_QUICKSAVE // TODO: If quicksave is disabled, show regular save/load instead?
-		{.id = PAUSE_MENU_MANUAL_SAVE,   .text = "Save game", .required = &enable_quicksave},
-		{.id = PAUSE_MENU_MANUAL_LOAD,   .text = "Load game", .required = &enable_quicksave},
-		{.id = PAUSE_MENU_SAVE_GAME,     .text = "Quicksave  (F6)", .required = &enable_quicksave},
-		{.id = PAUSE_MENU_LOAD_GAME,     .text = "Quickload  (F9)", .required = &enable_quicksave},
+	{.id=PAUSE_MENU_RESUME, .text="Resume"},
+	{.id=PAUSE_MENU_SETTINGS, .text="Settings"},
+#ifdef USE_QUICKSAVE
+	{.id=PAUSE_SAVES, .text="Save & load", .required=&enable_quicksave},
 #endif
-		{.id = PAUSE_MENU_REWIND,        .text = "Rewind  (F5)"},
-		{.id = PAUSE_MENU_RESTART_LEVEL, .text = "Restart level"},
-		{.id = PAUSE_MENU_TRIAL_LEVELS,  .text = "Choose level"},
-		{.id = PAUSE_MENU_SETTINGS,      .text = "Settings"},
-		{.id = PAUSE_MENU_GUIDE,        .text = "How to play  (F1)"},
-		{.id = PAUSE_MENU_MAP,          .text = "Exploration map  (M)"},
-		{.id = PAUSE_MENU_STATS,        .text = "Statistics"},
-		{.id = PAUSE_MENU_RESTART_GAME,  .text = "Main menu"},
-		{.id = PAUSE_MENU_QUIT_GAME,     .text = "Quit game"},
+	{.id=PAUSE_MENU_REWIND, .text="Rewind"},
+	{.id=PAUSE_MENU_RESTART_LEVEL, .text="Restart level"},
+	{.id=PAUSE_MENU_TRIAL_LEVELS, .text="Choose level"},
+	{.id=PAUSE_MENU_MAP, .text="Exploration map"},
+	{.id=PAUSE_EXTRAS, .text="Extras"},
+	{.id=PAUSE_MENU_RESTART_GAME, .text="Main menu"},
+#ifdef USE_QUICKSAVE
+	{.id=PAUSE_MENU_MANUAL_SAVE, .text="Save game"},
+	{.id=PAUSE_MENU_MANUAL_LOAD, .text="Load game"},
+	{.id=PAUSE_MENU_SAVE_GAME, .text="Quicksave"},
+	{.id=PAUSE_MENU_LOAD_GAME, .text="Quickload (hold)"},
+#endif
+	{.id=PAUSE_MENU_GUIDE, .text="How to play"},
+	{.id=PAUSE_MENU_STATS, .text="Statistics"},
+	{.id=GROUP_BACK, .text="Back"},
 };
 
 int hovering_pause_menu_item = PAUSE_MENU_RESUME;
-pause_menu_item_type* next_pause_menu_item;
-pause_menu_item_type* previous_pause_menu_item;
 int drawn_menu;
-byte pause_menu_alpha;
+
 int current_dialog_box;
 const char* current_dialog_text;
 word menu_current_level = 1;
@@ -157,16 +134,14 @@ enum menu_dialog_ids {
 };
 
 pause_menu_item_type settings_menu_items[] = {
-		{.id = SETTINGS_MENU_GENERAL, .text = "GENERAL"},
-		{.id = SETTINGS_MENU_GAMEPLAY, .text = "GAMEPLAY"},
-		{.id = SETTINGS_MENU_VISUALS, .text = "VISUALS"},
-		{.id = SETTINGS_MENU_MODS, .text = "MODS"},
-		{.id = SETTINGS_MENU_CONTROLS, .text = "CONTROLS"},
-		{.id = SETTINGS_MENU_GAMEPAD, .text = "GAMEPAD"},
-		{.id = SETTINGS_MENU_BACK, .text = "BACK"},
+	{.id=SETTINGS_MENU_GENERAL, .text="General"},
+	{.id=SETTINGS_MENU_GAMEPLAY, .text="Gameplay"},
+	{.id=SETTINGS_MENU_VISUALS, .text="Visuals"},
+	{.id=SETTINGS_MENU_MODS, .text="Mods"},
+	{.id=SETTINGS_MENU_CONTROLS, .text="Controls"},
+	{.id=SETTINGS_MENU_BACK, .text="Back"},
 };
 int active_settings_subsection = 0;
-int highlighted_settings_subsection = 0;
 int scroll_position = 0;
 int menu_control_y;
 int menu_control_x;
@@ -368,9 +343,7 @@ enum setting_ids {
 };
 
 typedef struct setting_type {
-	int index;
 	int id;
-	int previous, next;
 	byte style;
 	byte number_type;
 	void* linked;
@@ -385,8 +358,7 @@ NAMES_LIST(ambience_labels, {"Off", "Low", "Medium", "High"});
 setting_type general_settings[] = {
 		{.id = SETTING_SHOW_MENU_ON_PAUSE, .style = SETTING_STYLE_TOGGLE, .linked = &enable_pause_menu,
 				.text = "Enable pause menu",
-				.explanation = "Show the in-game menu when you pause the game.\n"
-						"If disabled, you can still bring up the menu by pressing Backspace."},
+				.explanation = "Show the menu when you pause.\nBackspace always opens the menu."},
 		{.id = SETTING_ENABLE_INFO_SCREEN, .style = SETTING_STYLE_TOGGLE, .linked = &enable_info_screen,
 				.text = "Show main menu on launch",
 				.explanation = "Open the main menu on startup. Disable to start with the original intro."},
@@ -406,22 +378,11 @@ setting_type general_settings[] = {
 		{.id = SETTING_ACHIEVEMENT_ALERTS, .style = SETTING_STYLE_TOGGLE, .linked = &achievement_alerts,
 				.text = "Achievement alerts",
 				.explanation = "Show a notice when a badge unlocks.\nBadges still count when off."},
-		{.id = SETTING_ENABLE_CONTROLLER_RUMBLE, .style = SETTING_STYLE_TOGGLE, .linked = &enable_controller_rumble,
-				.text = "Enable controller rumble",
-				.explanation = "If using a controller with a rumble motor, provide haptic feedback when the kid is hurt."},
-		{.id = SETTING_JOYSTICK_THRESHOLD, .style = SETTING_STYLE_NUMBER, .number_type = SETTING_INT,
-				.linked = &joystick_threshold, .min = 0, .max = INT16_MAX,
-				.text = "Joystick threshold",
-				.explanation = "Joystick 'dead zone' sensitivity threshold."},
-		{.id = SETTING_JOYSTICK_ONLY_HORIZONTAL, .style = SETTING_STYLE_TOGGLE, .linked = &joystick_only_horizontal,
-				.text = "Horizontal joystick movement only",
-				.explanation = "Use joysticks for horizontal movement only, not all-directional. "
-						"This may make the game easier to control for some controllers."},
 		{.id = SETTING_RESET_ALL_SETTINGS, .style = SETTING_STYLE_TEXT_ONLY,
 				.text = "Restore defaults...", .explanation = "Revert all settings to the default state."},
 };
 
-NAMES_LIST(use_hardware_acceleration_setting_names, {"OFF", "ON", "AUTO",});
+NAMES_LIST(use_hardware_acceleration_setting_names, {"Off", "On", "Auto",});
 NAMES_LIST(scaling_type_setting_names, {"Pixel", "Sharp", "Soft", "Smooth HQ",});
 
 int integer_scaling_possible =
@@ -443,10 +404,7 @@ setting_type visuals_settings[] = {
 		{.id = SETTING_USE_HARDWARE_ACCELERATION, .style = SETTING_STYLE_NUMBER, .number_type = SETTING_BYTE, .max = 2,
 				.linked = &use_hardware_acceleration, .names_list = &use_hardware_acceleration_setting_names_list,
 				.text = "Use hardware acceleration",
-				.explanation = "Auto - Use hardware acceleration, if available.\n"
-				               "On - Force hardware acceleration.\n"
-				               "Off - Disable hardware acceleration.\n"
-				               "Note: This requires a restart."},
+				.explanation = "Auto uses the GPU when available.\nOn requires it. Off uses software.\nRestart to apply this change."},
 		{.id = SETTING_USE_CORRECT_ASPECT_RATIO, .style = SETTING_STYLE_TOGGLE, .linked = &use_correct_aspect_ratio,
 				.text = "Use 4:3 aspect ratio",
 				.explanation = "Render the game in the originally intended 4:3 aspect ratio."
@@ -454,22 +412,20 @@ setting_type visuals_settings[] = {
 		{.id = SETTING_USE_INTEGER_SCALING, .style = SETTING_STYLE_TOGGLE, .linked = &use_integer_scaling,
 				.required = &integer_scaling_possible,
 				.text = "Use integer scaling",
-				.explanation = "Enable pixel perfect scaling. That is, make all pixels the same size by forcing integer scale factors.\n"
-						"Combining with 4:3 aspect ratio requires at least 1600x1200."
-						"\nYou need to compile with SDL 2.0.5 or newer to enable this."},
+				.explanation = "Scale by whole numbers for even pixels.\n4:3 needs at least 1600x1200.\nRequires SDL 2.0.5 or later."},
 		{.id = SETTING_SCALING_TYPE, .style = SETTING_STYLE_NUMBER, .number_type = SETTING_BYTE, .max = VIDEO_FILTER_COUNT - 1,
 				.linked = &scaling_type, .names_list = &scaling_type_setting_names_list,
 				.text = "Picture shader (F7)",
-				.explanation = "F7 cycles the picture shader.\nPixel - Nearest-neighbour pixels.\nSharp - Crisp integer upscale with soft edges.\nSoft - Bilinear filtering.\nSmooth HQ - Scale3x edge smoothing."},
+				.explanation = "F7 cycles filters. Pixel keeps hard edges.\nSharp and Soft blend edges. Smooth HQ\nuses Scale3x to smooth diagonals."},
 #ifdef USE_FADE
 		{.id = SETTING_ENABLE_FADE, .style = SETTING_STYLE_TOGGLE, .linked = &enable_fade,
 				.text = "Fading enabled",
-				.explanation = "Turn fading on or off."},
+				.explanation = "Fade between scenes. See the change at the next transition."},
 #endif
 #ifdef USE_FLASH
 		{.id = SETTING_ENABLE_FLASH, .style = SETTING_STYLE_TOGGLE, .linked = &enable_flash,
 				.text = "Flashing enabled",
-				.explanation = "Turn flashing on or off."},
+				.explanation = "Show flashes during play and vary the brightness of warm torchlight."},
 #endif
 #ifdef USE_LIGHTING
 		{.id = SETTING_WARM_TORCHLIGHT, .style = SETTING_STYLE_TOGGLE, .linked = &warm_torchlight,
@@ -502,7 +458,7 @@ setting_type gameplay_settings[] = {
 #ifdef USE_QUICKSAVE
 		{.id = SETTING_ENABLE_QUICKSAVE, .style = SETTING_STYLE_TOGGLE, .linked = &enable_quicksave,
 				.text = "Enable quicksave",
-				.explanation = "Enable quicksave/load feature.\nPress F6 to quicksave, F9 to quickload."},
+				.explanation = "Enable quicksave/load feature.\nPress F6 to quicksave. Hold F9 to quickload."},
 		{.id = SETTING_ENABLE_QUICKSAVE_PENALTY, .style = SETTING_STYLE_TOGGLE, .linked = &enable_quicksave_penalty,
 				.text = "Quicksave time penalty",
 				.explanation = "Try to let time run out when quickloading (similar to dying).\n"
@@ -1119,6 +1075,20 @@ setting_type level_settings[] = {
 						"Set to -1 to disable."},
 };
 
+setting_type pad_settings[] = {
+		{.id = SETTING_ENABLE_CONTROLLER_RUMBLE, .style = SETTING_STYLE_TOGGLE, .linked = &enable_controller_rumble,
+				.text = "Enable controller rumble",
+				.explanation = "If using a controller with a rumble motor, provide haptic feedback when the kid is hurt."},
+		{.id = SETTING_JOYSTICK_THRESHOLD, .style = SETTING_STYLE_NUMBER, .number_type = SETTING_INT,
+				.linked = &joystick_threshold, .min = 0, .max = INT16_MAX,
+				.text = "Joystick threshold",
+				.explanation = "Joystick 'dead zone' sensitivity threshold."},
+		{.id = SETTING_JOYSTICK_ONLY_HORIZONTAL, .style = SETTING_STYLE_TOGGLE, .linked = &joystick_only_horizontal,
+				.text = "Horizontal joystick movement only",
+				.explanation = "Use joysticks for horizontal movement only, not all-directional. "
+						"This may make the game easier to control for some controllers."},
+};
+
 setting_type controls_settings[] = {
 		{.id = SETTING_KEY_LEFT, .style = SETTING_STYLE_KEY, .required = NULL,
 				.linked = &key_left, .number_type = SETTING_INT,
@@ -1189,37 +1159,7 @@ settings_area_type* get_settings_area(int menu_item_id) {
 	}
 }
 
-void init_pause_menu_items(pause_menu_item_type* first_item, int item_count) {
-	if (item_count > 0) {
-		for (int i = 0; i < item_count; ++i) {
-			pause_menu_item_type* item = first_item + i;
-			item->previous = (first_item + MAX(0, i-1));
-			item->next = (first_item + MIN(item_count-1, i+1));
-		}
-		pause_menu_item_type* last_item = first_item + (item_count-1);
-		first_item->previous = last_item;
-		last_item->next = first_item;
-	}
-}
-
-void init_settings_list(setting_type* first_setting, int setting_count) {
-	if (setting_count > 0) {
-		for (int i = 0; i < setting_count; ++i) {
-			setting_type* item = first_setting + i;
-			item->index = i;
-			item->previous = (first_setting + MAX(0, i-1))->id;
-			item->next = (first_setting + MIN(setting_count-1, i+1))->id;
-		}
-//		setting_type* last_item = first_setting + (setting_count-1);
-//		first_setting->previous = last_item->id;
-//		last_item->next = first_setting->id;
-	}
-}
-
-
 void init_menu() {
-	load_arrowhead_images();
-
 	// The graphics pack setting is only shown if there is more than one graphics pack to choose from.
 	for (int i = 0; i < visuals_settings_area.setting_count; ++i) {
 		if (visuals_settings[i].id == SETTING_GRAPHICS_PACK) {
@@ -1234,15 +1174,6 @@ void init_menu() {
 		}
 	}
 
-	init_pause_menu_items(pause_menu_items, COUNT(pause_menu_items));
-	init_pause_menu_items(settings_menu_items, COUNT(settings_menu_items));
-
-	init_settings_list(general_settings, COUNT(general_settings));
-	init_settings_list(visuals_settings, visuals_settings_area.setting_count);
-	init_settings_list(gameplay_settings, COUNT(gameplay_settings));
-	init_settings_list(mods_settings, COUNT(mods_settings));
-	init_settings_list(level_settings, COUNT(level_settings));
-	init_settings_list(controls_settings, COUNT(controls_settings));
 }
 
 bool is_mouse_over_rect(rect_type* rect) {
@@ -1272,26 +1203,28 @@ void read_mouse_state(void) {
 	mouse_moved = (last_mouse_x != mouse_x || last_mouse_y != mouse_y);
 }
 
-rect_type explanation_rect = {170, 20, 200, 300};
 int highlighted_setting_id = SETTING_ENABLE_INFO_SCREEN;
-int controlled_area = 0; // Whether the focus is on the left (0) or right (1) part of the screen in the Settings menu.
-int next_setting_id = 0; // For navigating up/down.
-int previous_setting_id = 0;
-bool at_scroll_up_boundary; // When navigating up using keyboard/controller, whether we also need to scroll up
-bool at_scroll_down_boundary; // When navigating down using keyboard/controller, whether we also need to scroll down
-
+int controlled_area = 0; // 0 for categories, 1 for options.
 void play_menu_sound(int sound_id) {
 	play_sound(sound_id);
 	play_next_sound();
 }
 
+bool controls_open(void) {
+	return is_menu_shown && drawn_menu==1 && controlled_area &&
+	       active_settings_subsection==SETTINGS_MENU_CONTROLS;
+}
+
 void enter_settings_subsection(int settings_menu_id) {
+	if (settings_menu_id==SETTINGS_MENU_CONTROLS) {
+		gamepad_tab=is_joyst_mode!=0;
+		pad_row=0;
+	}
 	settings_area_type* settings_area = get_settings_area(settings_menu_id);
 	if (active_settings_subsection != settings_menu_id) {
 		highlighted_setting_id = settings_area->settings[0].id;
 	}
 	active_settings_subsection = settings_menu_id;
-	highlighted_settings_subsection = settings_menu_id;
 	if (!mouse_clicked) hovering_pause_menu_item = 0;
 	controlled_area = 1;
 	scroll_position = 0;
@@ -1337,11 +1270,12 @@ void leave_settings_subsection(void) {
 		controlled_area = 0;
 		hovering_pause_menu_item = active_settings_subsection;
 		active_settings_subsection = 0;
-		highlighted_settings_subsection = 0;
 	}
 }
 
 void reset_paused_menu(void) {
+	group=ROOT;
+	active_settings_subsection=0;
 	drawn_menu = 0;
 	controlled_area = 0;
 	hovering_pause_menu_item = PAUSE_MENU_RESUME;
@@ -1351,11 +1285,24 @@ void reset_paused_menu(void) {
 #include "slot_menu.inc"
 #endif
 
+int need_full_menu_redraw_count;
+#include "quickload_hold.inc"
+
 void pause_menu_clicked(pause_menu_item_type* item) {
 	//printf("Clicked option %s\n", item->text);
 	play_menu_sound(sound_22_loose_shake_3);
 	switch(item->id) {
 		default: break;
+		case PAUSE_SAVES:
+			find_latest(); // Scan once on entry, never on each preview frame.
+			group=SAVES;
+			hovering_pause_menu_item=PAUSE_MENU_MANUAL_SAVE;
+			break;
+		case PAUSE_EXTRAS: group=EXTRAS; hovering_pause_menu_item=PAUSE_MENU_GUIDE; break;
+		case GROUP_BACK:
+			hovering_pause_menu_item=group==SAVES?PAUSE_SAVES:PAUSE_EXTRAS;
+			group=ROOT;
+			break;
 		case PAUSE_MENU_RESUME:
 			need_close_menu = true;
 			break;
@@ -1370,9 +1317,10 @@ void pause_menu_clicked(pause_menu_item_type* item) {
 			need_close_menu = true;
 			break;
 		case PAUSE_MENU_LOAD_GAME:
-			need_quick_load = 1;
-			need_close_menu = true;
-			stop_sounds();
+			if (confirm_load_input(mouse_clicked?HOLD_MOUSE:menu_select_source)) {
+				need_close_menu = true;
+				stop_sounds();
+			}
 			break;
 		case PAUSE_MENU_REWIND:
 			rewind_request();
@@ -1394,9 +1342,6 @@ void pause_menu_clicked(pause_menu_item_type* item) {
 		case PAUSE_MENU_SETTINGS:
 			drawn_menu = 1;
 			hovering_pause_menu_item = SETTINGS_MENU_GENERAL;
-			next_pause_menu_item = settings_menu_items[0].next;
-			previous_pause_menu_item = settings_menu_items[0].previous;
-			highlighted_settings_subsection = SETTINGS_MENU_GENERAL;
 			active_settings_subsection = 0;
 			controlled_area = 0;
 			break;
@@ -1412,11 +1357,7 @@ void pause_menu_clicked(pause_menu_item_type* item) {
 			break;
 		case PAUSE_MENU_RESTART_GAME:
 			current_dialog_box = DIALOG_LEAVE_GAME;
-			current_dialog_text = "Leave game? Unsaved progress will be lost.";
-			break;
-		case PAUSE_MENU_QUIT_GAME:
-			current_dialog_box = DIALOG_CONFIRM_QUIT;
-			current_dialog_text = "Quit Prince of Persia Remastered?";
+			current_dialog_text = "Return to main menu? Unsaved progress will be lost.";
 			break;
 		case SETTINGS_MENU_GENERAL:
 		case SETTINGS_MENU_GAMEPLAY:
@@ -1425,10 +1366,6 @@ void pause_menu_clicked(pause_menu_item_type* item) {
 		case SETTINGS_MENU_CONTROLS:
 			enter_settings_subsection(item->id);
 			break;
-		case SETTINGS_MENU_GAMEPAD:
-			drawn_menu=5;
-			pad_row=0;
-			break;
 		case SETTINGS_MENU_BACK:
 			if (home) find_latest();
 			reset_paused_menu();
@@ -1436,60 +1373,6 @@ void pause_menu_clicked(pause_menu_item_type* item) {
 			break;
 	}
 	clear_menu_controls(); // prevent "click-through" because the screen changes
-}
-
-void draw_pause_menu_item(pause_menu_item_type* item, rect_type* parent, int* y_offset, int inactive_text_color) {
-	if (item->required != NULL) {
-		if (*(sbyte*)item->required == false) {
-			return; // skip this item (disabled)
-		}
-	}
-
-	rect_type text_rect = *parent;
-	text_rect.top += *y_offset;
-	int text_color = inactive_text_color;
-
-	rect_type selection_box = text_rect;
-	selection_box.bottom = selection_box.top + 8;
-	selection_box.top -= 3;
-
-	bool highlighted = (hovering_pause_menu_item == item->id);
-	if (have_mouse_input && is_mouse_over_rect(&selection_box)) {
-		hovering_pause_menu_item = item->id;
-		highlighted = true;
-	}
-
-	if (highlighted) {
-		previous_pause_menu_item = item->previous;
-		next_pause_menu_item = item->next;
-		// Skip over disabled items (such as the CHEATS menu in non-cheat mode)
-		if (previous_pause_menu_item->required != NULL) {
-			while (*(sbyte*)previous_pause_menu_item->required == false) {
-				previous_pause_menu_item = previous_pause_menu_item->previous;
-				if (previous_pause_menu_item->required == NULL) break;
-			}
-		}
-		if (next_pause_menu_item->required != NULL) {
-			while (*(sbyte*)next_pause_menu_item->required == false) {
-				next_pause_menu_item = next_pause_menu_item->next;
-				if (next_pause_menu_item->required == NULL) break;
-			}
-		}
-		text_color = color_15_brightwhite;
-		draw_rect_contours(&selection_box, color_7_lightgray);
-
-		if (mouse_clicked) {
-			if (is_mouse_over_rect(&selection_box)) {
-				pause_menu_clicked(item);
-			}
-		} else if (pressed_enter && (drawn_menu == 0 || (drawn_menu == 1 && controlled_area == 0))) {
-			pause_menu_clicked(item);
-		}
-
-	}
-	show_text_with_color(&text_rect, halign_center, valign_top, item->text, text_color);
-	*y_offset += 13;
-
 }
 
 bool were_settings_changed;
@@ -1537,6 +1420,7 @@ void turn_setting_on_off(int setting_id, byte new_state, void* linked) {
 			if (new_state && lighting_mask == NULL) {
 				init_lighting();
 			}
+			if (!home && drawn_room && !different_room) refresh_room_visuals(graphics_pack_index);
 			need_full_redraw = 1;
 			break;
 #endif
@@ -1615,7 +1499,8 @@ void increase_setting(setting_type* setting, int old_value) {
 		if (num_available_paks > 1) {
 			byte new_index = (old_value + 1) % num_available_paks;
 			play_menu_sound(sound_20_loose_shake_1);
-			switch_graphics_pack(new_index);
+			if (home) switch_graphics_pack(new_index);
+			else refresh_room_visuals(new_index);
 			were_settings_changed = true;
 		}
 		return;
@@ -1637,7 +1522,8 @@ void decrease_setting(setting_type* setting, int old_value) {
 		if (num_available_paks > 1) {
 			byte new_index = (old_value == 0) ? (num_available_paks - 1) : (old_value - 1);
 			play_menu_sound(sound_20_loose_shake_1);
-			switch_graphics_pack(new_index);
+			if (home) switch_graphics_pack(new_index);
+			else refresh_room_visuals(new_index);
 			were_settings_changed = true;
 		}
 		return;
@@ -1659,22 +1545,6 @@ static bool preset_locks(setting_type* setting) {
 	    active_settings_subsection == SETTINGS_MENU_MODS || setting->id == SETTING_RESET_ALL_SETTINGS);
 }
 
-void draw_setting_explanation(setting_type* setting) {
-	if (preset_locks(setting)) {
-		show_text_with_color(&explanation_rect, halign_center, valign_top,
-			"Preset rules are fixed for this run.\nChoose Custom under New game to edit them.", color_7_lightgray);
-		return;
-	}
-	show_text_with_color(&explanation_rect, halign_center, valign_top, setting->explanation, color_7_lightgray);
-}
-
-static void draw_menu_arrow(image_type* image, int xpos, int ypos) {
-	/* These are keyed INDEX8 sprites. Direct scaling onto the RGBA overlay
-	 * can fail or silently drop the arrow, depending on the SDL backend. */
-	method_6_blit_img_to_scr(image, xpos, ypos, blitters_10h_transp);
-}
-
-#define print_setting_value(setting, value) print_setting_value_(setting, value, alloca(32), 32)
 char* print_setting_value_(setting_type* setting, int value, char* buffer, size_t buffer_size) {
 	if (setting->id == SETTING_GRAPHICS_PACK) {
 		if (value >= 0 && value < num_available_paks) {
@@ -1715,348 +1585,7 @@ char* print_setting_value_(setting_type* setting, int value, char* buffer, size_
 	return buffer;
 }
 
-void draw_setting(setting_type* setting, rect_type* parent, int* y_offset, int inactive_text_color) {
-	rect_type text_rect = *parent;
-	text_rect.top += *y_offset;
-	int text_color = inactive_text_color;
-	int selected_color = color_15_brightwhite;
-	int unselected_color = color_7_lightgray;
-
-	rect_type setting_box = text_rect;
-	setting_box.top -= 5;
-	setting_box.bottom = setting_box.top + 15;
-	setting_box.left -= 10;
-	setting_box.right += 10;
-
-	if (mouse_clicked && is_mouse_over_rect(&setting_box)) {
-		highlighted_setting_id = setting->id;
-		controlled_area = 1;
-	}
-
-	if (highlighted_setting_id == setting->id) {
-		next_setting_id = setting->next;
-		previous_setting_id = setting->previous;
-		at_scroll_up_boundary = (setting->index == scroll_position);
-		at_scroll_down_boundary = (setting->index == scroll_position + 8);
-
-		SDL_Rect dest_rect;
-		rect_to_sdlrect(&setting_box, &dest_rect);
-		uint32_t rgb_color = SDL_MapRGBA(overlay_surface->format, 55, 55, 55, 255);
-		if (SDL_FillRect(overlay_surface, &dest_rect, rgb_color) != 0) {
-			sdlperror("draw_setting: SDL_FillRect");
-			quit(1);
-		}
-		rect_type left_side_of_setting_box = setting_box;
-		left_side_of_setting_box.left = setting_box.left - 2;
-		left_side_of_setting_box.right = setting_box.left;
-		draw_rect(&left_side_of_setting_box, color_15_brightwhite);
-		draw_setting_explanation(setting);
-	}
-
-	bool disabled = setting->required && !*(byte*)setting->required;
-	if (preset_locks(setting))
-		disabled = true;
-	if (disabled) {
-		text_color = color_7_lightgray;
-	}
-
-	show_text_with_color(&text_rect, halign_left, valign_top, setting->text, text_color);
-
-	if (setting->style == SETTING_STYLE_TOGGLE && !disabled) {
-		bool setting_enabled = true;
-		if (setting->linked != NULL) {
-			setting_enabled = *(byte*)setting->linked;
-		}
-
-		// Toggling the setting: either by clicking on "ON" or "OFF", or by pressing left/right.
-		if (highlighted_setting_id == setting->id) {
-			if (mouse_clicked) {
-				if (!setting_enabled) {
-					rect_type ON_hitbox = setting_box;
-					ON_hitbox.left = setting_box.right - 22;
-					if (is_mouse_over_rect(&ON_hitbox)) {
-						turn_setting_on_off_with_sound(setting, 1);
-						setting_enabled = false;
-					}
-				} else {
-					rect_type OFF_hitbox = setting_box;
-					OFF_hitbox.left = setting_box.right - 49;
-					OFF_hitbox.right = setting_box.right - 22;
-					if (is_mouse_over_rect(&OFF_hitbox)) {
-						turn_setting_on_off_with_sound(setting, 0);
-						setting_enabled = true;
-					}
-				}
-			} else if (setting_enabled && menu_control_x < 0) {
-				turn_setting_on_off_with_sound(setting, 0);
-				setting_enabled = false;
-			} else if (!setting_enabled && menu_control_x > 0) {
-				turn_setting_on_off_with_sound(setting, 1);
-				setting_enabled = true;
-			}
-		}
-
-		int OFF_color = (setting_enabled) ? unselected_color : selected_color;
-		int ON_color = (setting_enabled) ? selected_color : unselected_color;
-		show_text_with_color(&text_rect, halign_right, valign_top, "ON", ON_color);
-		text_rect.right -= 15;
-		show_text_with_color(&text_rect, halign_right, valign_top, "OFF", OFF_color);
-
-	} else if (setting->style == SETTING_STYLE_NUMBER && !disabled) {
-		int value = get_setting_value(setting);
-		if (highlighted_setting_id == setting->id) {
-			if (mouse_clicked) {
-
-				rect_type right_hitbox = {setting_box.top, text_rect.right - 5, setting_box.bottom, text_rect.right + 10};
-				if (is_mouse_over_rect(&right_hitbox)) {
-					increase_setting(setting, value);
-				} else {
-					char* value_text = print_setting_value(setting, value);
-					int value_text_width = get_line_width(value_text, (int)strlen(value_text));
-					rect_type left_hitbox = right_hitbox;
-					left_hitbox.left -= (value_text_width + 10);
-					left_hitbox.right -= (value_text_width + 5);
-					if (is_mouse_over_rect(&left_hitbox)) {
-						decrease_setting(setting, value);
-					}
-				}
-
-			} else if (menu_control_x > 0) {
-				increase_setting(setting, value);
-			} else if (menu_control_x < 0) {
-				decrease_setting(setting, value);
-			}
-		}
-
-		value = get_setting_value(setting); // May have been updated.
-		char* value_text = print_setting_value(setting, value);
-		show_text_with_color(&text_rect, halign_right, valign_top, value_text, selected_color);
-
-		if (highlighted_setting_id == setting->id) {
-			int value_text_width = get_line_width(value_text, (int)strlen(value_text));
-			draw_menu_arrow(arrowhead_right_image, text_rect.right + 2, text_rect.top);
-			draw_menu_arrow(arrowhead_left_image, text_rect.right - value_text_width - 6, text_rect.top);
-		}
-
-	} else if (setting->style == SETTING_STYLE_KEY && !disabled) {
-		int value = get_setting_value(setting);
-		char value_text[256];
-		snprintf(value_text, sizeof(value_text), "%s (%d)", SDL_GetScancodeName(value), value);
-		show_text_with_color(&text_rect, 1, -1, value_text, selected_color);
-
-	} else {
-		// show text only
-		if (!disabled && highlighted_setting_id == setting->id) {
-			if (pressed_enter || (mouse_clicked && is_mouse_over_rect(&setting_box))) {
-				if (setting->id == SETTING_RESET_ALL_SETTINGS) {
-					play_menu_sound(sound_22_loose_shake_3);
-					current_dialog_box = DIALOG_RESTORE_DEFAULT_SETTINGS;
-					current_dialog_text = "Restore all settings to their default values?";
-				} else if (setting->id == SETTING_LEVEL_SETTINGS) {
-					play_menu_sound(sound_22_loose_shake_3);
-					current_dialog_box = DIALOG_SELECT_LEVEL;
-				}
-			}
-
-		}
-	}
-
-	*y_offset += 15;
-}
-
-// Handle the redefining of keyboard controls separately from drawing the menu.
-// Otherwise the menu items under the current one will not be drawn until the dialog is closed.
-void handle_setting(setting_type* setting, rect_type* parent, int* y_offset, int inactive_text_color) {
-	rect_type text_rect = *parent;
-	text_rect.top += *y_offset;
-
-	rect_type setting_box = text_rect;
-	setting_box.top -= 5;
-	setting_box.bottom = setting_box.top + 15;
-	setting_box.left -= 10;
-	setting_box.right += 10;
-
-	bool disabled = false;
-	if (setting->required != NULL) {
-		disabled = !(*(byte*)setting->required);
-	}
-
-	if (setting->style == SETTING_STYLE_KEY && !disabled) {
-		if (highlighted_setting_id == setting->id) {
-			if (pressed_enter || (mouse_clicked && is_mouse_over_rect(&setting_box))) {
-				int value_before = get_setting_value(setting);
-				redefine_key(setting->text, setting->linked);
-				int value_after = get_setting_value(setting);
-				// This should be in redefine_key()?
-				if (value_before != value_after) were_settings_changed = true;
-			}
-		}
-	}
-
-	*y_offset += 15;
-}
-
-void menu_scroll(int y) {
-	settings_area_type* current_settings_area = get_settings_area(active_settings_subsection);
-	if (current_settings_area != NULL) {
-		int max_scroll = MAX(0, current_settings_area->setting_count - 9);
-		if (drawn_menu == 1 && controlled_area == 1) {
-			if (y < 0 && scroll_position > 0) {
-				--scroll_position;
-			} else if (y > 0 && scroll_position < max_scroll) {
-				++scroll_position;
-			}
-		}
-	}
-}
-
-void draw_settings_area(settings_area_type* settings_area) {
-	if (settings_area == NULL) return;
-	rect_type settings_area_rect = {0, 80, 170, 320};
-	shrink2_rect(&settings_area_rect, &settings_area_rect, 20, 20);
-
-	int start_y_offset = 0;
-
-	// The MODS subsection with level specific settings is a special case:
-	// We want to display which level we are editing, and start drawing slightly lower.
-	if (active_settings_subsection == SETTINGS_MENU_LEVEL_CUSTOMIZATION) {
-		start_y_offset = 15;
-		char level_text[16];
-		snprintf(level_text, sizeof(level_text), "LEVEL %d", menu_current_level);
-		show_text_with_color(&settings_area_rect, halign_center, valign_top, level_text, color_15_brightwhite);
-	}
-
-	int y_offset = start_y_offset;
-	int num_drawn_settings = 0;
-	for (int i = 0; (i < settings_area->setting_count) && (num_drawn_settings < 9); ++i) {
-		if (i >= scroll_position) {
-			++num_drawn_settings;
-			draw_setting(&settings_area->settings[i], &settings_area_rect, &y_offset, color_15_brightwhite);
-		}
-	}
-
-	y_offset = start_y_offset;
-	num_drawn_settings = 0;
-	for (int i = 0; (i < settings_area->setting_count) && (num_drawn_settings < 9); ++i) {
-		if (i >= scroll_position) {
-			++num_drawn_settings;
-			handle_setting(&settings_area->settings[i], &settings_area_rect, &y_offset, color_15_brightwhite);
-		}
-	}
-
-	if (scroll_position > 0) {
-		draw_menu_arrow(arrowhead_up_image, 200, 10);
-	}
-	if (scroll_position + num_drawn_settings < settings_area->setting_count) {
-		draw_menu_arrow(arrowhead_down_image, 200, 151);
-	}
-
-	// Draw a scroll bar if needed.
-	// It's not clickable yet, it just shows where you are in the list.
-	if (num_drawn_settings < settings_area->setting_count) {
-		const int scrollbar_width = 2;
-		rect_type scrollbar_rect = {
-			.top = settings_area_rect.top - 5, .bottom = settings_area_rect.bottom,
-			.left = settings_area_rect.right + 10 - scrollbar_width, .right = settings_area_rect.right + 10
-		};
-		method_5_rect(&scrollbar_rect, blitters_0_no_transp, color_8_darkgray);
-
-		int scrollbar_height = scrollbar_rect.bottom - scrollbar_rect.top;
-		rect_type scrollbar_slider_rect = {
-			.top = scrollbar_rect.top + scroll_position * scrollbar_height / settings_area->setting_count,
-			.bottom = scrollbar_rect.top + (scroll_position + num_drawn_settings) * scrollbar_height / settings_area->setting_count,
-			.left = scrollbar_rect.left, .right = scrollbar_rect.right
-		};
-		method_5_rect(&scrollbar_slider_rect, blitters_0_no_transp, color_7_lightgray);
-	}
-}
-
-void draw_settings_menu(void) {
-	settings_area_type* settings_area = get_settings_area(active_settings_subsection);
-	pause_menu_alpha = (settings_area == NULL) ? 220 : 255;
-	draw_rect_with_alpha(&screen_rect, color_0_black, pause_menu_alpha);
-
-	rect_type pause_rect_outer = {0, 10, 192, 80};
-	rect_type pause_rect_inner;
-	shrink2_rect(&pause_rect_inner, &pause_rect_outer, 5, 5);
-
-	if (!have_mouse_input) {
-		bool hovering_item_changed = false;
-		if (controlled_area == 0) {
-			int old_hovering_item_id = hovering_pause_menu_item;
-			if (menu_control_y == 1) {
-				hovering_pause_menu_item = next_pause_menu_item->id;
-			} else if (menu_control_y == -1) {
-				hovering_pause_menu_item = previous_pause_menu_item->id;
-			}
-			if (old_hovering_item_id != hovering_pause_menu_item) {
-				hovering_item_changed = true;
-			}
-		} else if (controlled_area == 1) {
-			// settings area
-			int old_highlighted_setting_id = highlighted_setting_id;
-
-			// Why does the global variable contain the ID instead of the index?...
-			// Find the index from the ID.
-			settings_area_type* current_settings_area = get_settings_area(active_settings_subsection);
-			int highlighted_setting_index = -1;
-			for (int i = 0; i < current_settings_area->setting_count; i++) {
-				if (highlighted_setting_id == current_settings_area->settings[i].id) {
-					highlighted_setting_index = i;
-					break;
-				}
-			}
-
-			int last = current_settings_area->setting_count - 1;
-			int max_scroll = MAX(0, current_settings_area->setting_count - 9);
-
-			if (menu_control_y > 0) {
-				// DOWN
-				highlighted_setting_index += menu_control_y;
-				if (highlighted_setting_index > last) highlighted_setting_index = last;
-
-				// With Page Down, try to leave the selection in the same row visually.
-				if (menu_control_y > +1) scroll_position += menu_control_y;
-
-			} else if (menu_control_y < 0) {
-				// UP
-				highlighted_setting_index += menu_control_y;
-				if (highlighted_setting_index < 0) highlighted_setting_index = 0;
-
-				// With Page Up, try to leave the selection in the same row visually.
-				if (menu_control_y < -1) scroll_position += menu_control_y;
-
-			}
-
-			if (menu_control_y != 0) {
-				// We check both directions in both cases, to scroll the highlighted row back into sight even if the user scrolled it out of sight (with the mouse wheel).
-				if (highlighted_setting_index - 8 > scroll_position) scroll_position = highlighted_setting_index - 8;
-				if (highlighted_setting_index < scroll_position) scroll_position = highlighted_setting_index;
-				if (scroll_position > max_scroll) scroll_position = max_scroll;
-				if (scroll_position < 0) scroll_position = 0;
-			}
-
-			// Find the ID from the index.
-			highlighted_setting_id = current_settings_area->settings[highlighted_setting_index].id;
-
-			if (old_highlighted_setting_id != highlighted_setting_id) {
-				hovering_item_changed = true;
-			}
-		}
-		if (hovering_item_changed) {
-			play_menu_sound(sound_21_loose_shake_2);
-		}
-	}
-
-	int y_offset = 50;
-	for (int i = 0; i < COUNT(settings_menu_items); ++i) {
-		pause_menu_item_type* item = &settings_menu_items[i];
-		int text_color = (highlighted_settings_subsection == item->id) ? color_15_brightwhite : color_7_lightgray;
-		draw_pause_menu_item(&settings_menu_items[i], &pause_rect_inner, &y_offset, text_color);
-	}
-
-	draw_settings_area(settings_area);
-}
+#include "settings_menu.inc"
 
 enum dialog_button_ids {
 	DIALOG_BUTTON_CANCEL,
@@ -2070,7 +1599,6 @@ void confirmation_dialog_result(int which_dialog, int button) {
 			were_settings_changed = true;
 			set_options_to_default();
 			reset_pad_map();
-			enable_time_assists=0;
 			rewind_reset();
 			turn_setting_on_off(SETTING_USE_INTEGER_SCALING, use_integer_scaling, NULL);
 #ifdef USE_LIGHTING
@@ -2160,41 +1688,32 @@ void draw_select_level_dialog(void) {
 			break;
 		}
 
+		if (mouse_clicked && mouse_y>=90 && mouse_y<112) {
+			if (mouse_x>=128 && mouse_x<150) menu_control_x=-1;
+			if (mouse_x>=170 && mouse_x<192) menu_control_x=1;
+		}
 		if (menu_control_x < 0) {
 			menu_current_level = MAX(0, menu_current_level - 1);
 		} else if (menu_control_x > 0) {
 			menu_current_level = MIN(15, menu_current_level + 1);
 		} else if (mouse_clicked || pressed_enter) {
 			enter_settings_subsection(SETTINGS_MENU_LEVEL_CUSTOMIZATION);
-			highlighted_settings_subsection = SETTINGS_MENU_MODS;
 			play_menu_sound(sound_22_loose_shake_3);
 			break;
 		}
 
 		if (menu_current_level != old_edited_level_number) {
-			font_type* saved_font = textstate.ptr_font;
-			textstate.ptr_font = &hc_font;
-
-			old_edited_level_number = menu_current_level;
-			// Need to redraw the dialog box.
-			uint32_t clear_color = SDL_MapRGBA(current_target_surface->format, 0, 0, 0, 255);
-			SDL_FillRect(overlay_surface, NULL, clear_color);
-			draw_rect(&copyprot_dialog->peel_rect, color_0_black);
-			dialog_method_2_frame(copyprot_dialog);
-			rect_type rect;
-			shrink2_rect(&rect, &copyprot_dialog->text_rect, 2, 1);
-			rect.bottom -= 14;
-			show_text_with_color(&rect, halign_center, valign_middle, "Customize level...", color_15_brightwhite);
+			old_edited_level_number=menu_current_level;
+			paint(0,0,640,400,NAVY);
+			paint(100,106,440,182,PANEL);
+			paint(100,106,440,2,GOLD);
+			caption(320,146,UI_TITLE,IVORY,"Customize level",true);
+			char level_text[32];
+			snprintf(level_text,sizeof(level_text),"<     %d     >",menu_current_level);
+			caption(320,201,UI_BOLD,GOLD,level_text,true);
+			caption(320,252,UI_SMALL,MUTED,pad_hint("Enter   Edit      Esc   Back","Edit"),true);
 			clear_kbd_buf();
-			rect_type input_rect = {104,   64,  118,  256};
-			char level_text[8];
-			snprintf(level_text, sizeof(level_text), "%d", menu_current_level);
-			show_text_with_color(&input_rect, halign_center, valign_middle, level_text, color_15_brightwhite);
-			draw_menu_arrow(arrowhead_right_image, 175, input_rect.top + 3);
-			draw_menu_arrow(arrowhead_left_image, 145 - 3, input_rect.top + 3);
-
 			update_screen();
-			textstate.ptr_font = saved_font;
 		}
 
 		SDL_Delay(1); // Prevent 100% cpu usage.
@@ -2203,7 +1722,6 @@ void draw_select_level_dialog(void) {
 	clear_menu_controls();
 }
 
-int need_full_menu_redraw_count;
 
 void draw_menu() {
 	stats_flush();
@@ -2213,19 +1731,16 @@ void draw_menu() {
 	current_target_surface = overlay_surface;
 
 	Uint32 last_sky = SDL_GetTicks();
+	preview_start=last_sky;
 	need_close_menu = false;
 	while (!need_close_menu) {
 		clear_menu_controls();
 		process_events();
 		if (home) {
 			int key = key_test_quit();
-			if (key == SDL_SCANCODE_TAB || key == (SDL_SCANCODE_TAB | WITH_CTRL) || key == (SDL_SCANCODE_L | WITH_CTRL)) {
+			if ((key == SDL_SCANCODE_TAB && !controls_open()) || key == (SDL_SCANCODE_TAB | WITH_CTRL) || key == (SDL_SCANCODE_L | WITH_CTRL)) {
 				last_key_scancode = key;
 				home_intro = true;
-				break;
-			}
-			if (key == SDL_SCANCODE_F9 && enable_quicksave) {
-				need_quick_load = 1;
 				break;
 			}
 			if (!(key & WITH_CTRL)) key_test_paused_menu(key);
@@ -2271,17 +1786,13 @@ void draw_menu() {
 			if (drawn_menu == 2) {
 				if (confirm_card >= 0) confirm_card = -1;
 				else {
-					reset_paused_menu();
+					drawn_menu=0;
 					hovering_pause_menu_item = saving_game ? PAUSE_MENU_MANUAL_SAVE : PAUSE_MENU_MANUAL_LOAD;
 				}
 			} else
 #endif
 			if (drawn_menu == MENU_TRIALS || drawn_menu == MENU_STATS || drawn_menu == MENU_GUIDE || drawn_menu == MENU_MAP) {
 				drawn_menu=0;
-			} else if (drawn_menu == 5) {
-				drawn_menu=1;
-				hovering_pause_menu_item=SETTINGS_MENU_GAMEPAD;
-				controlled_area=0;
 			} else if (drawn_menu == 1) {
 				if (controlled_area == 1) {
 					leave_settings_subsection();
@@ -2291,19 +1802,19 @@ void draw_menu() {
 					hovering_pause_menu_item = PAUSE_MENU_SETTINGS;
 				}
 			} else {
-				if (!home) break;
-				if (drawn_menu == 3 || drawn_menu == 4) drawn_menu = 0;
+				if (!drawn_menu && group!=ROOT) close_group();
+				else if (!home) break;
+				else if (drawn_menu == 3 || drawn_menu == 4) drawn_menu = 0;
 				else choose_home(HOME_QUIT);
 			}
 		}
 
-		if (menu_control_scroll_y != 0) {
-			menu_scroll(menu_control_scroll_y);
-		}
+		if (menu_control_scroll_y && drawn_menu==1) menu_control_y=menu_control_scroll_y;
 
-		if (home && drawn_menu == 0 && SDL_GetTicks() - last_sky >= 180) {
+		if ((drawn_menu==0 || (drawn_menu==1 && (!controlled_area || active_settings_subsection==SETTINGS_MENU_VISUALS ||
+		    active_settings_subsection==SETTINGS_MENU_GENERAL))) && SDL_GetTicks()-last_sky >= (home?180:83)) {
 			last_sky = SDL_GetTicks();
-			need_full_menu_redraw_count = 1;
+			need_full_menu_redraw_count = MAX(1,need_full_menu_redraw_count);
 		}
 		if (have_mouse_input || have_keyboard_or_controller_input) {
 			// The menu is updated+drawn within the same routine, so redrawing may be necessary after the first time.
@@ -2327,8 +1838,6 @@ void draw_menu() {
 			draw_credits();
 		} else if (drawn_menu == 4) {
 			draw_modes();
-		} else if (drawn_menu == 5) {
-			draw_gamepad_menu();
 		} else if (drawn_menu == MENU_TRIALS) {
 			draw_trial_picker();
 		} else if (drawn_menu == MENU_TRIAL_RESULT) {
@@ -2420,6 +1929,13 @@ int key_test_paused_menu(int key) {
 		menu_control_back = 1; // Can use RMB to close menus.
 	}
 
+	if (key==SDL_SCANCODE_TAB && controls_open()) {
+		gamepad_tab=!gamepad_tab;
+		need_full_menu_redraw_count=2;
+		return 0;
+	}
+
+	menu_select_source=key>=0 && key<SDL_NUM_SCANCODES?key:0;
 	// Apply keyboard remaps before the fixed gamepad menu controls.
 	if (key == key_up) key = SDL_SCANCODE_UP; else
 	if (key == key_down) key = SDL_SCANCODE_DOWN; else
@@ -2474,7 +1990,10 @@ int key_test_paused_menu(int key) {
 
 		// Button events set these bits once per press. A tap may be released
 		// by the time we poll, so consume held and newly pressed bits together.
-		if (joy_button_states[JOYINPUT_A]) key = SDL_SCANCODE_RETURN;
+		if (joy_button_states[JOYINPUT_A]) {
+			key=SDL_SCANCODE_RETURN;
+			menu_select_source=HOLD_SELECT;
+		}
 		else if (joy_button_states[JOYINPUT_B]) key = SDL_SCANCODE_ESCAPE;
 		joy_button_states[JOYINPUT_A]=joy_button_states[JOYINPUT_B]=0;
 	}
@@ -2544,6 +2063,12 @@ int key_test_paused_menu(int key) {
 				need_close_menu=true;
 			}
 			break;
+		case SDL_SCANCODE_F5:
+			if (!home && !current_dialog_box && rewind_available()) {
+				rewind_request();
+				need_close_menu=true;
+			}
+			break;
 		case SDL_SCANCODE_F6:
 		case SDL_SCANCODE_F6 | WITH_SHIFT:
 			if (home || !enable_quicksave) break;
@@ -2552,9 +2077,7 @@ int key_test_paused_menu(int key) {
 			break;
 		case SDL_SCANCODE_F9:
 		case SDL_SCANCODE_F9 | WITH_SHIFT:
-			if (home || !enable_quicksave) break;
-			need_quick_load = 1;
-			need_close_menu = true;
+			if (confirm_quickload()) need_close_menu=true;
 			break;
 	}
 	return 0;
@@ -3447,40 +2970,6 @@ byte hc_small_font_data[] = {
 		BINARY_4( _,_,_,_ ),
 
 
-};
-
-byte arrowhead_up_image_data[] = {
-		IMAGE_DATA(4, 7, 1),
-		BINARY_8( _,_,_,1,_,_,_,_ ),
-		BINARY_8( _,_,1,1,1,_,_,_ ),
-		BINARY_8( _,1,1,1,1,1,_,_ ),
-		BINARY_8( 1,1,1,1,1,1,1,_ ),
-};
-
-byte arrowhead_down_image_data[] = {
-		IMAGE_DATA(4, 7, 1),
-		BINARY_8( 1,1,1,1,1,1,1,_ ),
-		BINARY_8( _,1,1,1,1,1,_,_ ),
-		BINARY_8( _,_,1,1,1,_,_,_ ),
-		BINARY_8( _,_,_,1,_,_,_,_ ),
-};
-
-byte arrowhead_left_image_data[] = {
-		IMAGE_DATA(5, 3, 1),
-		BINARY_8( _,_,1,_,_,_,_,_ ),
-		BINARY_8( _,1,1,_,_,_,_,_ ),
-		BINARY_8( 1,1,1,_,_,_,_,_ ),
-		BINARY_8( _,1,1,_,_,_,_,_ ),
-		BINARY_8( _,_,1,_,_,_,_,_ ),
-};
-
-byte arrowhead_right_image_data[] = {
-		IMAGE_DATA(5, 3, 1),
-		BINARY_8( 1,_,_,_,_,_,_,_ ),
-		BINARY_8( 1,1,_,_,_,_,_,_ ),
-		BINARY_8( 1,1,1,_,_,_,_,_ ),
-		BINARY_8( 1,1,_,_,_,_,_,_ ),
-		BINARY_8( 1,_,_,_,_,_,_,_ ),
 };
 
 #endif //USE_MENU

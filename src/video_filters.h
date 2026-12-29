@@ -8,5 +8,6 @@ void cycle_video_filter(void);
 void free_video_filter_buffers(void);
 void queue_graphics_pack_cycle(void);
 void apply_visual_shortcuts(void);
+void refresh_room_visuals(Uint8 selected);
 int scale3x_rgb_surface(SDL_Surface *source, SDL_Surface *destination);
 #endif

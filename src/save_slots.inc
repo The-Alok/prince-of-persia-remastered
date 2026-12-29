@@ -40,7 +40,7 @@ static int save_manual(int index) {
 		if (manual_slot_read(i, &slot_data) == 1 && slot_data.sequence > newest)
 			newest = slot_data.sequence;
 	memset(&slot_data, 0, sizeof(slot_data));
-	slot_data.version = 2;
+	slot_data.version = 3;
 	slot_data.mode = active_mode;
 	slot_data.sequence = newest + 1;
 	slot_data.level_no = current_level;
@@ -50,9 +50,11 @@ static int save_manual(int index) {
 	slot_pos = 0;
 	if (!quick_process(store_field)) return 0;
 	slot_data.length = slot_pos;
-	// The version 2 checksum covers the unused tail after the game state.
-	if (map_available() && sizeof(slot_data.state)-slot_pos>=sizeof(explored))
-		memcpy(slot_data.state+slot_pos,&explored,sizeof(explored));
+	if (slot_pos+sizeof(explored)>SLOT_TIMING_OFFSET) return 0;
+	if (map_available()) memcpy(slot_data.state+slot_pos,&explored,sizeof(explored));
+	time_t now=time(NULL);
+	SlotTiming timing={now>0?(uint64_t)now:0,campaign_ticks};
+	memcpy(slot_data.state+SLOT_TIMING_OFFSET,&timing,sizeof(timing));
 
 	// Take only the game scene, excluding the pause overlay and footer.
 	SDL_Surface* thumb = SDL_CreateRGBSurfaceWithFormatFrom(slot_data.preview,
@@ -93,12 +95,14 @@ static int load_manual(int index) {
 	// Validate the complete record and layout before mutating any game state.
 	slot_pos = 0;
 	if (manual_slot_read(index, &slot_data) != 1 ||
-	    !quick_process(count_field) || slot_pos != slot_data.length) return 0;
+	    !quick_process(count_field) || slot_pos != slot_data.length ||
+	    (slot_data.version==3 && slot_pos+sizeof(explored)>SLOT_TIMING_OFFSET)) return 0;
 	stop_sounds();
 	select_mode(slot_data.mode);
 	slot_pos = 0;
 	quick_process(restore_field);
-	map_restore(slot_data.version==2 && sizeof(slot_data.state)-slot_pos>=sizeof(explored)
+	campaign_ticks=slot_timing(&slot_data).played_ticks;
+	map_restore(slot_data.version>=2 && sizeof(slot_data.state)-slot_pos>=sizeof(explored)
 	            ? slot_data.state+slot_pos : NULL);
 	restore_room_after_quick_load();
 	update_screen();

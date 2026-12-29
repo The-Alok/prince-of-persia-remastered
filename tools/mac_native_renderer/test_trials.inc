@@ -4,7 +4,7 @@ static void test_trial(void) {
 	assert(!is_menu_shown && trial_level==current_level && !enable_quicksave);
 	assert(!time_assists_active() && !recording && !replaying);
 	if (*input=='{') {
-		input=".PDDE./";
+		input=".PDDDE./";
 		is_paused=is_menu_shown=1;
 		draw_menu();
 		abort();

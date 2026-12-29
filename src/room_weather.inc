@@ -21,11 +21,11 @@ static void water_pixel(SDL_Surface *dst,int x,int y,int a) {
 	p[2]+=((255-p[2])*a)>>8;
 }
 
-static int drip_frame(SDL_Surface *dst) {
+static int drip_frame(SDL_Surface *dst,Uint32 frame) {
 	// Pick one uninterrupted path from a solid underside to a safe landing.
 	// A room-specific phase prevents every room starting with the same drop.
 	unsigned key=current_level*41u+drawn_room*17u;
-	int t=(particle_frame+key)%(77+key%37);
+	int t=(frame+key)%(77+key%37);
 	if (t>=27) return -1;
 	for (int i=0;i<20;i++) {
 		int cell=(key+i)%20,col=cell%10,row=cell/10;
@@ -65,7 +65,7 @@ static int drip_frame(SDL_Surface *dst) {
 }
 
 int room_drip_impact(void) {
-	return drip_frame(NULL);
+	return drip_frame(NULL,particle_frame);
 }
 
 static void sunbeam(SDL_Surface *dst,int cx,int top) {

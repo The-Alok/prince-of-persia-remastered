@@ -2,7 +2,7 @@
 
 Play Jordan Mechner’s original adventure with six graphics styles, modern saves and optional assists. This unofficial fan project builds on [SDLPoP](https://github.com/NagyD/SDLPoP).
 
-**[Download v1.1.0](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
+**[Download v1.1.1](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
 
 ![Dungeon and palace scenes cycling through Sands Reimagined, DOS Classic, Macintosh Classic, SNES Crimson, SNES Emerald and SNES Midnight](doc/images/packs.gif)
 
@@ -23,11 +23,11 @@ Play Jordan Mechner’s original adventure with six graphics styles, modern save
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [v1.1.0 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.0/prince-of-persia-remastered-v1.1.0-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [v1.1.0 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.0/prince-of-persia-remastered-v1.1.0-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [v1.1.0 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.0/prince-of-persia-remastered-v1.1.0-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [v1.1.1 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/prince-of-persia-remastered-v1.1.1-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [v1.1.1 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/prince-of-persia-remastered-v1.1.1-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [v1.1.1 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/prince-of-persia-remastered-v1.1.1-macos-arm64.dmg) | Drag the app to Applications |
 
-[v1.1.0 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.0) · [v1.1.0 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.0/SHA256SUMS-v1.1.0.txt)
+[v1.1.1 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.1) · [v1.1.1 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/SHA256SUMS-v1.1.1.txt)
 
 ## Graphics packs
 
@@ -70,7 +70,7 @@ Download a `.ppr` from the [graphics library](https://prince-remastered-packs.pa
 <details>
 <summary>Controls and platform notes</summary>
 
-Use **arrows** to move, jump and crouch. Hold **Shift** to grab, step carefully or use the sword. **Esc** opens the pause menu, **F6/F9** save and load, **F7** changes filters and **F8** cycles installed packs.
+Use **arrows** to move, jump and crouch. Hold **Shift** to grab, step carefully or use the sword. **Esc** opens the pause menu, **F6** quicksaves, holding **F9** quickloads, **F7** changes filters and **F8** cycles installed packs.
 
 Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `libsdl2-2.0-0 libsdl2-image-2.0-0 libssl3 curl`. The macOS app is ad hoc signed and has not been notarized.
 
@@ -78,18 +78,22 @@ Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `li
 
 ## Player guide
 
+The defaults below apply to a fresh installation of v1.1.1. Existing settings may carry over when you upgrade.
+
 <details>
 <summary>Menus, maps, time trials, achievements and controls</summary>
 
 ### Menus
 
-Choose **Play game** in the launcher to open the main menu. **New game** opens the gameplay preset picker. **Original intro** plays the classic title sequence. To start with the intro every time, turn off **Settings → General → Show main menu on launch**. The former info screen preference carries over.
+Choose **Play game** in the launcher to open the main menu. **New game** opens the gameplay preset picker. **Extras → Original intro** plays the classic title sequence. To start with the intro every time, turn off **Settings → General → Show main menu on launch**. The former info screen preference carries over.
 
-Navigate with arrows and Enter, a mouse, or a gamepad. Use Esc to go back. **Esc** during play shows the level, time and health. The pause menu asks before restarting the level or returning to the main menu. The original keyboard shortcuts still work directly.
+Navigate with arrows and Enter, a mouse, or a gamepad. Use Esc to go back. **Esc** during play shows the level, time and health. The pause menu asks before restarting the level or returning to the main menu. The original keyboard shortcuts still work directly. **Save & load** groups manual and quick saves. Choose **Main menu** on pause to return to the title screen. **Quit game** is available there.
+
+While paused, open **Settings → Visuals** to see changes in the room on the right. Effects animate without advancing the player, enemies or timer. The main menu shows help instead because no room is loaded. Hardware acceleration takes effect after a restart. Fades appear at transitions.
 
 ### How to play
 
-Choose **How to play** from the main or pause menu. During play, **F1** pauses and opens the guide. It starts on **Ledges** when falling or hanging and **Sword fighting** with a drawn sword. Otherwise it opens **Movement**. Use Left and Right, the D-pad or the clickable tabs. **Esc** or the controller Back action returns to the menu.
+Choose **Extras → How to play** from the main or pause menu. During play, **F1** pauses and opens the guide. It starts on **Ledges** when falling or hanging and **Sword fighting** with a drawn sword. Otherwise it opens **Movement**. Use Left and Right, the D-pad or the clickable tabs. **Esc** or the controller Back action returns to the menu.
 
 The guide shows your current controls. When several gamepad buttons perform the same action, it shows one binding. Arrow keys and Shift remain available alongside custom keyboard controls. If you assign F1 to a gameplay action, use the pause menu to open the guide.
 
@@ -111,7 +115,7 @@ After finishing, compare your time with your previous best and choose **Retry** 
 
 ### Statistics
 
-Open **Statistics** from the main or pause menu. Use Left and Right, the D-pad or the tabs to switch pages.
+Open **Extras → Statistics** from the main or pause menu. Use Left and Right, the D-pad or the tabs to switch pages.
 
 - **Lifetime totals** shows active play time, unique rooms explored, level clears, enemies defeated, potions collected and deaths. Revisiting the same room in a level counts once. Repeating other actions after a retry, load or rewind adds to the totals.
 - **Level records** shows the number of rooms visited and your fastest full clear for each of the 14 levels. A dash means no eligible time yet. Start at the beginning of the level and finish without loading, rewinding or using a checkpoint start. Skipping a level does not count as a clear.
@@ -122,22 +126,29 @@ Tracking starts with this build. The game saves `PPR-STATS.DAT` alongside your s
 
 ### Achievements
 
-Choose **Statistics → Achievements** from the main or pause menu. Press **Enter** twice from Lifetime totals to reach the gallery. Browse the 12 badges with the arrow keys, D-pad or mouse. Three secret badges reveal their names and requirements once earned.
+Choose **Extras → Statistics → Achievements** from the main or pause menu. Press **Enter** twice from Lifetime totals to reach the gallery. Browse the 12 badges with the arrow keys, D-pad or mouse. Three secret badges reveal their names and requirements once earned.
 
 Progress comes from your existing statistics for this levelset. Earned badges appear in colour. New unlocks briefly appear opposite the player during gameplay. Turn off **Settings → General → Achievement alerts** to keep earning badges silently.
 
-### Gamepad
+### Keyboard and gamepad
 
-Open **Settings → Gamepad**. Move up or down to choose a button and left or right to change its action. You can assign the same action to multiple buttons. The last row restores the defaults. The D-pad, Start and menu controls stay fixed.
+Open **Settings → Controls**. Press **Tab**, use either controller shoulder button or click the tabs to switch devices. On Keyboard, press Enter to rebind a control on the left. The right column lists shortcuts. On Gamepad, use Up or Down to choose a button and Left or Right to change its action. The last row restores the button bindings. The D-pad, Start and menu controls stay fixed.
 
-| Control | Xbox / generic | PlayStation | Switch |
-| --- | --- | --- | --- |
-| Select in menus / crouch in game | A | Cross | B |
-| Back in menus | B | Circle | A |
-| Continue in launcher / grab in game | X | Square | Y |
-| Toggle skip launcher / jump in game | Y | Triangle | X |
-| Switch launcher tabs | LB / RB | L1 / R1 | L / R |
-| Grab in game | LT / RT | L2 / R2 | ZL / ZR |
+| Action | Keyboard | Xbox / generic | PlayStation | Switch |
+| --- | --- | --- | --- | --- |
+| Move | Arrows or WASD | D-pad / stick | D-pad / stick | D-pad / stick |
+| Jump / select in menus | Up or W / Enter | A | Cross | B |
+| Crouch / back in menus | Down or S / Esc | B | Circle | A |
+| Grab, careful step, sword | Shift | X or RT | Square or R2 | Y or ZR |
+| Retry after death or restart a trial | F4 | Y | Triangle | X |
+| Rewind | F5 | LT | L2 | ZL |
+| Quicksave | F6 | RB | R1 | R |
+| Quickload (hold 0.75 s) | F9 | LB | L1 | L |
+| Next filter | F7 | L3 | L3 | L3 |
+| Next graphics pack | F8 | R3 | R3 | R3 |
+| Pause | Esc or Backspace | Start | Options | + |
+
+**Q / E** jump left and right. L3 and R3 mean clicking the corresponding stick. In the launcher, the west face button continues, the north button toggles Skip launcher and the shoulders switch tabs.
 
 Hold the left shoulder button at startup to reopen a skipped launcher. Use the D-pad or left stick to navigate. In Graphics Packs, up and down choose a pack and left and right change the preview. The Windows file picker for optional Macintosh imports may need a mouse or keyboard.
 
@@ -159,11 +170,11 @@ Remastered and Adventure share **one rolling autosave**. Starting another run in
 
 ### Rewind and instant retry
 
-In **Remastered** or **Adventure**, turn on **Settings → General → Rewind and instant retry** with the right arrow. This option defaults to off.
+Rewind and instant retry are on by default in **Remastered** and **Adventure**. Toggle them in **Settings → General**, or set `enable_time_assists` in the INI file.
 
 - Press **F5** or choose **Rewind** from the pause menu to go back up to five seconds of game time. Press again to go further back, up to about 15 seconds in total. The clock, health and room state go back together.
 - After death, press **F4** to skip the wait and restart at the usual level start or checkpoint. F4 has no effect while alive. You can also rewind during the death countdown.
-- Assign either action in **Settings → Gamepad**. Both start unassigned.
+- Change either binding in **Settings → Controls → Gamepad**.
 
 Rewind keeps recent play in memory. Resuming from an earlier moment discards the later history. Loading a save, retrying, changing levels or turning the option off clears it. Rewind never overwrites your saves. Assists are unavailable in Classic, Hardcore, Custom, replay playback and recording.
 
@@ -174,25 +185,29 @@ Rewind keeps recent play in memory. Resuming from an earlier moment discards the
 
 ### Manual saves
 
-Press **Esc → Save Game** and choose one of six slots. Each preview shows the room, level, health and time left. Select an occupied slot twice to replace it. **Esc** cancels confirmation.
+Press **Esc → Save & load → Save game** and choose one of six slots. Each preview shows the room, level, health and game clock. Select an occupied slot twice to replace it. **Esc** cancels confirmation.
 
-Use **Esc → Load Game** to restore a slot, including its clock. On the launcher's **Play** tab, **Continue** (C) resumes the newest readable manual save or level autosave from the original campaign. Hold **Shift** during startup if you normally skip the launcher.
+Use **Esc → Save & load → Load game** to restore a slot, including its clock. **Load game** appears in both menus once a readable manual save or level autosave exists. On the launcher's **Play** tab, **Continue** (C) resumes the newest readable manual save or level autosave from the original campaign. Hold **Shift** during startup if you normally skip the launcher.
 
-In Custom, manual slots share the **Enable quicksave** setting. **F6/F9** use a separate quicksave. Older untagged saves use Custom rules. Manual slots are unavailable while recording or playing a replay. Custom levelsets have their own in-game slots.
+Manual slots and the level autosave show the local save date and time. **Played** shows hours, minutes and seconds of active play on that run, including retries and time spent before rewinding. Pauses and cutscenes do not count. Loading resumes the playtime stored in that save. Older saves show unavailable values and start tracking from the next load.
+
+Press **F6** for a separate quicksave. To quickload, hold **F9** or your assigned gamepad button (**LB**, **L1** or **L** by default) for **0.75 seconds**. In **Save & load**, highlight **Quickload** and hold Select, or hold the left mouse button on the row. Release before the gold bar fills to cancel. Switching away from the game also cancels the hold.
+
+In Custom, manual slots share the **Enable quicksave** setting. Older untagged saves use Custom rules. Manual slots are unavailable while recording or playing a replay. Custom levelsets have their own in-game slots.
 
 ### Environmental audio
 
-In **Settings → General**, turn on **Enable sound** and set **Environmental audio** to **Low**, **Medium** or **High**. It defaults to **Off**. Music has its own switch. The INI setting is `ambience_volume` in the same section as `enable_music`.
+In **Settings → General**, turn on **Enable sound** and set **Environmental audio** to **Low**, **Medium** or **High**. It defaults to **Medium**. Music has its own switch. The INI setting is `ambience_volume` in the same section as `enable_music`.
 
-Try Medium with headphones in the first room. The torches crackle on the left and a drop lands on the right. Enable **Drips and sunbeams** under Visuals to see the splash. The dungeon air gives way to a softer breeze in the palace. Pausing or muting the game silences the ambience.
+Try Medium with headphones in the first room. The torches crackle on the left and a drop lands on the right. With **Drips and sunbeams** enabled, you can see the splash. The dungeon air gives way to a softer breeze in the palace. Pausing or muting the game silences the ambience.
 
 ### Room lighting and particles
 
-Open **Settings → Visuals** and press Right on the effect you want. All four default to off and work independently.
+Open **Settings → Visuals** to adjust the effects independently. Warm torchlight, dust and embers, drips and sunbeams, fading and flashing default to on. Ambient lighting and torch shadows default to off.
 
 - **Ambient lighting** adds cool dungeon shadows under platforms and along walls, with warmer daylight in palace rooms. Shadows update when loose floors fall.
 - **Warm torchlight** adds a soft amber glow around visible torches. Combine it with Ambient lighting to soften nearby shadows.
-- **Dust and embers** adds drifting dust in open spaces and small sparks rising from lit torches. Pause the game to freeze the particles. Try the two torches in the first room of Level 1.
+- **Dust and embers** adds drifting dust in open spaces and small sparks rising from lit torches. The pause preview animates particles on its own clock. Try the two torches in the first room of Level 1.
 - **Drips and sunbeams** adds occasional drops below dungeon ceilings and soft shafts of sunlight through palace windows. Watch the lower right of the first room in Level 1 for a splash, or the two windows in Level 4 for sunlight.
 
 For a steady glow, turn **Flashing enabled** off. The original flame animation continues. **Torch shadows enabled** separately darkens areas away from torches. Leave it off to preserve the original brightness elsewhere.

@@ -732,7 +732,7 @@ extern byte use_fixes_and_enhancements INIT(= 0);
 extern byte enable_copyprot INIT(= 0);
 extern byte enable_music INIT(= 1);
 extern byte achievement_alerts INIT(= 1);
-extern byte ambience_volume INIT(= 0);
+extern byte ambience_volume INIT(= 2);
 extern byte enable_fade INIT(= 1);
 extern byte enable_flash INIT(= 1);
 extern byte enable_text INIT(= 1);
@@ -754,10 +754,10 @@ extern byte use_integer_scaling INIT(= 0);
 extern byte scaling_type INIT(= 0);
 #ifdef USE_LIGHTING
 extern byte enable_lighting INIT(= 0);
-extern byte warm_torchlight INIT(= 0);
+extern byte warm_torchlight INIT(= 1);
 extern byte ambient_lighting INIT(= 0);
-extern byte dust_and_embers INIT(= 0);
-extern byte drips_and_sunbeams INIT(= 0);
+extern byte dust_and_embers INIT(= 1);
+extern byte drips_and_sunbeams INIT(= 1);
 extern image_type* lighting_mask;
 #endif
 extern fixes_options_type fixes_saved;

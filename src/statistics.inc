@@ -116,6 +116,11 @@ void stats_visit(void) {
 }
 
 void stats_tick(int duration) {
+	// Custom games may use cheats and still track time in their own slots.
+	if (duration>0 && hitp_curr>0 && start_level>=0 && current_level>=1 && current_level<=STATS_LEVELS &&
+	    next_level==current_level && !trial_level && !demo_mode && !replaying && !recording &&
+	    !is_cutscene && !is_ending_sequence && !is_paused && campaign_ticks<=UINT64_MAX-duration)
+		campaign_ticks+=duration;
 	if (!stats_allowed()) {
 		if (recording || replaying || cheats_enabled) stats_interrupt();
 		return;

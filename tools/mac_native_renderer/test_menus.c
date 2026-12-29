@@ -14,6 +14,26 @@ int __real_key_test_quit(void);
 void __real_check_quick_op(void);
 static const char *input;
 static int pack;
+static void assert_defaults(void) {
+	assert(ambience_volume==2 && enable_time_assists);
+	assert(enable_flash && enable_fade && warm_torchlight && dust_and_embers && drips_and_sunbeams);
+	assert(!ambient_lighting && !enable_lighting);
+	assert(key_up==SDL_SCANCODE_W && key_down==SDL_SCANCODE_S && key_left==SDL_SCANCODE_A &&
+	       key_right==SDL_SCANCODE_D && key_jump_left==SDL_SCANCODE_Q && key_jump_right==SDL_SCANCODE_E);
+	assert(pad_map[SOUTH]==PAD_UP && pad_map[EAST]==PAD_DOWN && pad_map[WEST]==PAD_ACTION &&
+	       pad_map[NORTH]==PAD_RETRY && pad_map[LT]==PAD_REWIND && pad_map[RT]==PAD_ACTION &&
+	       pad_map[LB]==PAD_LOAD && pad_map[RB]==PAD_SAVE && pad_map[LS]==PAD_FILTER && pad_map[RS]==PAD_GRAPHICS);
+}
+static Uint32 preview_sum(void) {
+	SDL_Surface *frame=get_final_surface();
+	assert(frame->format->format==SDL_PIXELFORMAT_RGB24);
+	Uint32 total=0;
+	for (int y=66;y<258;y++) {
+		byte *p=(byte*)frame->pixels+y*frame->pitch+304*3;
+		for (int x=0;x<320*3;x++) total+=p[x];
+	}
+	return total;
+}
 static void capture(const char *name) {
 	char path[1024];
 	snprintf(path,sizeof(path),"%s/%s.png",getenv("MENU_OUTPUT"),name);
@@ -36,8 +56,22 @@ int __wrap_key_test_quit(void) {
 		pack=graphics_pack_index;
 		input=getenv("MENU_INPUT");
 	}
+	static Uint32 lit,original;
 	char c=*input++;
 	switch(c) {
+		case '(':assert(!drawn_menu);capture("pause-mac");return 0;
+		case ')':assert(drawn_menu==1);capture("settings-mac");return 0;
+		case '{':assert(drawn_menu==1);capture("visuals-mac");original=preview_sum();return 0;
+		case '}':assert(graphics_pack_index!=pack && preview_sum()!=original);capture("visuals-alt");return 0;
+		case '[':assert(warm_torchlight);lit=preview_sum();capture("warm-on");return 0;
+		case ']':assert(!warm_torchlight && lit>preview_sum()+10000);capture("warm-off");return 0;
+		case '_':assert(drawn_menu==0);capture("save-options");return 0;
+		case '6':
+			assert(drawn_menu==1);
+			puts("PASS: damaged slots leave Settings directly after New game");
+			exit(0);
+		case '8':assert(drawn_menu==1);capture("keyboard");return 0;
+		case '9':assert(drawn_menu==1);capture("live-settings");return 0;
 		case 'F':assert(drawn_menu==10);capture(trial_previous?"trial-improved":"trial-first");return 0;
 		case 'I':assert(drawn_menu==9);capture("trial-select");return 0;
 		case 'O':
@@ -54,8 +88,9 @@ int __wrap_key_test_quit(void) {
 		case 'R':return SDL_SCANCODE_RIGHT;
 		case 'E':return SDL_SCANCODE_RETURN;
 		case 'B':return SDL_SCANCODE_ESCAPE;
+		case '%':assert(controls_open());return SDL_SCANCODE_TAB;
 		case 'W': {
-			assert(drawn_menu==5);
+			assert(controls_open());
 			capture("gamepad-offline");
 			int device=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,SDL_CONTROLLER_AXIS_MAX,SDL_CONTROLLER_BUTTON_MAX,0);
 			assert(device>=0);
@@ -135,6 +170,26 @@ int __wrap_key_test_quit(void) {
 void __wrap_check_quick_op(void) {
 	if (trial_level) { test_trial(); return; }
 	assert(input && current_level==1 && !is_menu_shown);
+	if (*input=='*') {
+		static int frames;
+		__real_check_quick_op();
+		if (++frames<12) return;
+		assert_defaults();
+		assert(!strcmp(graphics_pack_name,"mac_native_full") && rewind_available());
+		char_type kid=Kid,guard=Guard;
+		dword seed=random_seed;
+		int tick=rem_tick,minutes=rem_min,crossing=exit_room_timer;
+		input=".(DE.)DDE.{R.}LDDDDDDDD.[L.]RDDDDRLBBDE._B.B";
+		is_paused=is_menu_shown=1;
+		draw_menu();
+		menu_was_closed();
+		assert(!*input && graphics_pack_index==pack);
+		assert(seed==random_seed && tick==rem_tick && minutes==rem_min && crossing==exit_room_timer);
+		assert(!memcmp(&kid,&Kid,sizeof(Kid)) && !memcmp(&guard,&Guard,sizeof(Guard)));
+		assert_defaults();
+		puts("PASS: live pause, graphics pack, glow and shadow toggles preserve actors, RNG and timers");
+		exit(0);
+	}
 	if (*input=='$' || *input==';') {
 		static int pass;
 		if (!pass++) return;
@@ -172,7 +227,7 @@ void __wrap_check_quick_op(void) {
 		stats_enemy(); stats_potion(); stats_tick(150);
 		assert(achievement_notice()==1);
 		stats_tick(150); assert(achievement_notice()<0);
-		input=".UUUE.L.RRRR.yDR.XB.B";
+		input=".UUE.DE.L.RRRR.yDR.XB.B.B";
 		is_menu_shown=is_paused=1;
 		draw_menu(); menu_was_closed();
 		assert(!*input);
@@ -237,7 +292,7 @@ void __wrap_check_quick_op(void) {
 		stats_begin(true); stats_tick(5); stats_finish();
 		stats_begin(false); stats_tick(6); stats_interrupt(); stats_finish();
 		assert(s->best[0]==3666 && s->clears==3 && s->ticks==3688);
-		input=".UUUE.iR.jB.B";
+		input=".UUE.DE.iR.jB.B.B";
 		is_menu_shown=is_paused=is_joyst_mode=1;
 		draw_menu(); menu_was_closed();
 		assert(!*input && s->ticks==3688);
@@ -300,7 +355,7 @@ void __wrap_check_quick_op(void) {
 		assert(!*input && !is_paused && rem_tick==clock && seed==random_seed);
 		assert(!memcmp(&actor,&Kid,sizeof(Kid)) && !memcmp(&original,&level,sizeof(level)));
 		is_joyst_mode=1;
-		input=".UUUUE.rB.B";
+		input=".UUUE.rB.B";
 		is_menu_shown=is_paused=1;
 		draw_menu();
 		menu_was_closed();
@@ -361,7 +416,7 @@ void __wrap_check_quick_op(void) {
 		static char_type original;
 		static int clock;
 		static dword seed;
-		if (tick<0) enable_time_assists=1;
+		if (tick<0) assert(enable_time_assists);
 		__real_check_quick_op();
 		++tick;
 		if (tick==7) {
@@ -393,17 +448,24 @@ void __wrap_check_quick_op(void) {
 		}
 		return;
 	}
+	if (*input=='|') {
+		assert_defaults();
+		puts("PASS: Restore defaults reapplies all presentation and input defaults");
+		exit(0);
+	}
 	if (*input=='~') {
 		static int pass;
 		__real_check_quick_op();
 		if (!pass++) return;
 		assert(active_mode==MODE_REMASTERED && enable_time_assists && time_assists_active());
+		assert_defaults();
 		save_ingame_settings();
 		enable_time_assists=0;
 		load_ingame_settings();
 		assert(enable_time_assists && !rewind_available());
 		SaveSlot before,after;
 		assert(manual_slot_read(AUTO_SLOT,&before)==1);
+		assert(before.version==3 && slot_timing(&before).saved_at && !slot_timing(&before).played_ticks);
 		int hp=hitp_curr,room=Kid.room;
 		for (int i=0;i<200;i++) {
 			rem_tick=700-i;
@@ -424,7 +486,7 @@ void __wrap_check_quick_op(void) {
 		assert(Kid.alive<0 && hitp_curr==hp && Kid.room==room && text_time_total!=288);
 		capture("rewound");
 		// The pause command must branch from the restored past.
-		input=".YDDDDDE";
+		input=".YDDDE";
 		is_menu_shown=is_paused=1;
 		draw_menu();
 		menu_was_closed();
@@ -458,21 +520,47 @@ void __wrap_check_quick_op(void) {
 		exit(0);
 	}
 	if (*input=='%') {
-		assert(pad_map[SOUTH]==PAD_UP);
+		assert(pad_map[SOUTH]==PAD_DOWN);
 		save_ingame_settings();
 		reset_pad_map();
 		load_ingame_settings();
-		assert(pad_map[SOUTH]==PAD_UP);
+		assert(pad_map[SOUTH]==PAD_DOWN);
 		int idx=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,SDL_CONTROLLER_AXIS_MAX,SDL_CONTROLLER_BUTTON_MAX,0);
 		assert(idx>=0);
 		SDL_Joystick *joy=SDL_JoystickOpen(idx);
 		assert(joy);
 		process_events();
+		const int buttons[]={SDL_CONTROLLER_BUTTON_LEFTSHOULDER,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
+		                     SDL_CONTROLLER_BUTTON_Y};
+		const int codes[]={SDL_SCANCODE_F9,SDL_SCANCODE_F6,SDL_SCANCODE_F4};
+		for (int i=0;i<COUNT(buttons);i++) {
+			assert(!SDL_JoystickSetVirtualButton(joy,buttons[i],1));
+			process_events();
+			assert(read_key()==codes[i]);
+			assert(!SDL_JoystickSetVirtualButton(joy,buttons[i],0));
+			process_events();
+		}
+		assert(!SDL_JoystickSetVirtualAxis(joy,SDL_CONTROLLER_AXIS_TRIGGERLEFT,32767));
+		process_events();
+		assert(read_key()==SDL_SCANCODE_F5);
+		assert(!SDL_JoystickSetVirtualAxis(joy,SDL_CONTROLLER_AXIS_TRIGGERLEFT,-32768));
+		process_events();
+		SDL_Event key={.type=SDL_KEYDOWN};
+		key.key.keysym.scancode=SDL_SCANCODE_W;
+		assert(SDL_PushEvent(&key)==1);
+		process_events();
+		assert(is_keyboard_mode && !is_joyst_mode);
+		read_keyb_control();
+		assert(control_y==CONTROL_HELD_UP);
+		key.type=SDL_KEYUP;
+		assert(SDL_PushEvent(&key)==1);
+		process_events();
+		clear_kbd_buf();
 		assert(!SDL_JoystickSetVirtualButton(joy,SDL_CONTROLLER_BUTTON_A,1));
 		assert(!SDL_JoystickSetVirtualButton(joy,SDL_CONTROLLER_BUTTON_X,1));
 		assert(!SDL_JoystickSetVirtualAxis(joy,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767));
 		process_events();
-		assert(is_joyst_mode && pad_pressed(PAD_UP,KEYSTATE_HELD));
+		assert(is_joyst_mode && pad_pressed(PAD_DOWN,KEYSTATE_HELD));
 		assert(pad_state[WEST] && pad_state[RT]);
 		assert(!SDL_JoystickSetVirtualButton(joy,SDL_CONTROLLER_BUTTON_X,0));
 		process_events();

@@ -31,12 +31,16 @@ The authors of this program may be contacted at https://forum.princed.org
 #include "pak.h"
 #include "video_filters.h"
 #include <setjmp.h>
+#include <time.h>
 #define _USE_MATH_DEFINES
 #include <math.h>
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 
+// Active play in the current campaign, independent of the game clock and
+// lifetime statistics. Rewinding an action does not erase time spent playing.
+static uint64_t campaign_ticks;
 #include "statistics.inc"
 #include "trials.inc"
 
@@ -248,6 +252,7 @@ word first_start = 1;
 jmp_buf setjmp_buf;
 // seg000:0358
 void start_game() {
+	campaign_ticks=0;
 	if (trial_level) {
 		trial_level=0;
 		roomleave_result=-1;
@@ -460,8 +465,8 @@ int quick_process(process_func_type process_func) {
 #include "exploration.inc"
 
 const char* quick_file = "QUICKSAVE.SAV";
+static const byte playtime_tag[4]={'P','P','T',1};
 const char quick_version[] = "V1.16b4 ";
-char quick_control[] = "........";
 
 const char* get_quick_path(char* custom_path_buffer, size_t max_len) {
 	return get_writable_file_path(custom_path_buffer, max_len, quick_file /*QUICKSAVE.SAV*/ );
@@ -473,15 +478,15 @@ int quick_save(void) {
 	const char* path = get_quick_path(custom_quick_path, sizeof(custom_quick_path));
 	quick_fp = fopen(path, "wb");
 	if (quick_fp != NULL) {
-		process_save((void*) quick_version, COUNT(quick_version));
-		ok = quick_process(process_save);
-		if (ok) ok = write_mode_tag(quick_fp);
-		// Custom normally has no mode tag. Include it before the map trailer.
-		if (ok && map_available()) {
-			if (active_mode==MODE_CUSTOM) ok=fwrite("PPR\0",4,1,quick_fp)==1;
-			if (ok) ok=fwrite(&explored,sizeof(explored),1,quick_fp)==1;
-		}
-		fclose(quick_fp);
+		ok = process_save((void*)quick_version,sizeof(quick_version)) && quick_process(process_save);
+		// Preserve the existing mode and map offsets. Old readers stop there.
+		const byte mode_tag[4]={'P','P','R',active_mode};
+		Exploration saved=map_available()?explored:(Exploration){0};
+		if (ok) ok=process_save((void*)mode_tag,sizeof(mode_tag)) &&
+		           process_save(&saved,sizeof(saved)) &&
+		           process_save((void*)playtime_tag,sizeof(playtime_tag)) &&
+		           process_save(&campaign_ticks,sizeof(campaign_ticks));
+		if (fclose(quick_fp)) ok=0;
 		quick_fp = NULL;
 	} else {
 		perror("quick_save: fopen");
@@ -533,15 +538,22 @@ void restore_room_after_quick_load() {
 	exit_room_timer = 0;
 }
 
+#include "save_slots.inc"
+
 int quick_load(void) {
 	int ok = 0;
 	char custom_quick_path[POP_MAX_PATH];
 	const char* path = get_quick_path(custom_quick_path, sizeof(custom_quick_path));
 	quick_fp = fopen(path, "rb");
 	if (quick_fp != NULL) {
-		// check quicksave version is compatible
-		process_load(quick_control, COUNT(quick_control));
-		if (strcmp(quick_control, quick_version) != 0) {
+		// Reject incomplete files before restoring any fields into the live game.
+		// Optional mode, map and playtime trailers may be absent in older saves.
+		char header[sizeof(quick_version)];
+		slot_pos=0;
+		if (!process_load(header,sizeof(header)) || memcmp(header,quick_version,sizeof(header)) ||
+		    !quick_process(count_field) || fseek(quick_fp,0,SEEK_END) ||
+		    ftell(quick_fp)<(long)(sizeof(header)+slot_pos) ||
+		    fseek(quick_fp,sizeof(header),SEEK_SET)) {
 			fclose(quick_fp);
 			quick_fp = NULL;
 			return 0;
@@ -560,6 +572,10 @@ int quick_load(void) {
 			select_mode(read_mode_tag(quick_fp));
 			Exploration saved;
 			map_restore(fread(&saved,sizeof(saved),1,quick_fp)==1 ? &saved : NULL);
+			byte tag[4];
+			uint64_t ticks;
+			campaign_ticks=fread(tag,sizeof(tag),1,quick_fp)==1 && !memcmp(tag,playtime_tag,sizeof(tag)) &&
+			               fread(&ticks,sizeof(ticks),1,quick_fp)==1 ? ticks : 0;
 		}
 		fclose(quick_fp);
 		quick_fp = NULL;
@@ -595,7 +611,6 @@ int quick_load(void) {
 	return ok;
 }
 
-#include "save_slots.inc"
 #include "rewind.inc"
 
 void check_quick_op() {
@@ -668,7 +683,7 @@ int process_key() {
 	if (start_level < 0) {
 		if (key || control_shift) {
 			#ifdef USE_QUICKSAVE
-			if (key == SDL_SCANCODE_F9) need_quick_load = 1;
+			if ((key & ~WITH_SHIFT)==SDL_SCANCODE_F9 && !confirm_quickload()) return 0;
 			#endif
 			#ifdef USE_REPLAY
 			if (key == SDL_SCANCODE_TAB || need_start_replay) {
@@ -857,7 +872,7 @@ int process_key() {
 		break;
 		case SDL_SCANCODE_F9:
 		case SDL_SCANCODE_F9 | WITH_SHIFT:
-			need_quick_load = 1;
+			confirm_quickload();
 		break;
 #ifdef USE_REPLAY
 		case SDL_SCANCODE_TAB | WITH_CTRL:
@@ -2681,7 +2696,7 @@ const char* splash_text_2 =
 		"Choose a style in Graphics Packs.\n"
 		"\n"
 		"Esc - Settings and quicksave menu.\n"
-		"F6 / F9 - Quicksave / quickload.\n"
+		"F6 to quicksave. Hold F9 to quickload.\n"
 		"F7 - Pixel/Sharp/Soft/Smooth HQ.\n"
 		"F8 - Cycle graphics (in-game).\n"
 #ifdef USE_REPLAY

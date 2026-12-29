@@ -2,7 +2,7 @@
 // A tick is one iteration of play_level_2. The normal game clock counts
 // 12 ticks per second. Combat and speed settings can change wall time.
 enum { REWIND_STEP = 60, REWIND_CAPACITY = 3 * REWIND_STEP };
-byte enable_time_assists;
+byte enable_time_assists=1;
 static struct {
 	byte state[sizeof(slot_data.state)];
 	word exit_timer, resurrection;

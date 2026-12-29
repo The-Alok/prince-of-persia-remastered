@@ -46,6 +46,12 @@ void apply_visual_shortcuts(void) {
     unsigned count = pending_pack_cycles;
     pending_pack_cycles = 0;
     if (!count || !pack_cycle_allowed()) return;
+    refresh_room_visuals((graphics_pack_index + count) % num_available_paks);
+}
+
+// Share the protected F8 redraw with the pause menu. Repainting the current
+// pack is needed when toggling the older, baked-in torch shadows.
+void refresh_room_visuals(byte selected) {
     /* Reload only at this input/frame boundary, never from SDL's event pump.
      * Legacy room redraws reset the crossing timer and clear keyboard input;
      * their presentation work must not alter a running game's state. */
@@ -54,8 +60,16 @@ void apply_visual_shortcuts(void) {
     int crossing = exit_room_timer, next = next_room;
     int key = last_key_scancode, any = last_any_key_scancode, input = last_text_input;
     int blind = is_blind_mode;
-    byte selected = (graphics_pack_index + count) % num_available_paks;
-    int switched = switch_graphics_pack(selected);
+    int pending_room = different_room;
+    surface_type *saved_target = current_target_surface;
+    int switched = selected != graphics_pack_index;
+    if (switched) switched = switch_graphics_pack(selected);
+    else {
+        current_target_surface = onscreen_surface_;
+        redraw_screen(0);
+    }
+    current_target_surface = saved_target;
+    different_room = pending_room;
     Kid = kid; Guard = guard; Char = actor; Opp = opponent;
     random_seed = seed; seed_was_init = seeded;
     exit_room_timer = crossing; next_room = next;
