@@ -30,6 +30,10 @@ extern char **environ;
 #include "pack_downloads.inc"
 #define PACK_HOST "https://prince-remastered-packs.pages.dev/"
 
+/* Previously downloaded DOS-based Sands add-ons have the same size.
+ * Accept only the exact published patch and its matching output pair. */
+static const char previous_sands_sha[] = "23813cbba19a7ea10173512e297fffed9125882de170e84623d619e4f54a9add";
+
 /* Earlier development builds used a local Mac-based Sands patch. */
 static const PackDownload legacy_sands = {
     "sands_time", "sands-time.ppr", NULL, 5892863, 6772770,
@@ -272,9 +276,11 @@ int pack_install_worker(void *context) {
     }
     if (!error && !SDL_AtomicGet(&j->cancel)) {
         SDL_AtomicSet(&j->percent,97);
-        if (!matches(patch,d->size,d->sha) ||
+        int previous = j->local && !legacy && !strcmp(d->id,"sands_time") &&
+                       matches(patch,d->size,previous_sands_sha);
+        if ((!previous && !matches(patch,d->size,d->sha)) ||
             !assemble(base,base_size,patch,d->size,output,d->output_size) ||
-            !matches(output,d->output_size,d->output_sha)) error="Verification failed. Get a fresh copy.";
+            !matches(output,d->output_size,previous ? legacy_sands.output_sha : d->output_sha)) error="Verification failed. Get a fresh copy.";
         else if (!SDL_AtomicGet(&j->cancel)) {
             if (!launcher_save_file(j->output,output,d->output_size,0))
                 error="Cannot save pack. Check files and permissions.";

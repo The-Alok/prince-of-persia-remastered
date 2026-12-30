@@ -42,6 +42,10 @@ Maintainers with all five optional packs installed can run
 `python3 tools/release/stage_graphics_pages.py` to create a fresh upload
 directory and check the launcher catalog. Only deploy the directory printed
 by that command. Keep existing download paths available to older launchers.
+Supply the original v1.1.1 add-on with `--previous-sands PATH` if it is
+not cached in `.build/pack-manager/live-sands-time.ppr`. Its original
+[download](https://prince-remastered-packs.pages.dev/23813cbba19a/sands-time.ppr)
+is checked against its published SHA-256 and retained for older launchers.
 For a reviewed new revision, use `--update-catalog`, rebuild the launcher
 and test with `python3 tools/test_launcher.py --local-packs <directory>`.
 After publishing, run `python3 tools/test_launcher.py --live-packs`.

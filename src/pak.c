@@ -99,6 +99,33 @@ void scan_available_paks(void) {
 	}
 }
 
+// Released Sands packs through v1.1.1 share one exact indexed layout.
+// Update the two frame-15 heads in memory, including on F8 switches. The
+// quick row check skips the full revision check on new packs. No file writes.
+static void upgrade_sands_stance(byte *data, size_t size) {
+	// Physical pixel offsets of KID/415 and KIDSHEATH/415 after their palettes.
+	static const size_t offsets[] = {478627, 1484459};
+	enum { width = 28, rows = 17 };
+	if (size != 6772770 || SDL_crc32(0, data + offsets[0], width * rows) != 0x5dc8bb15u ||
+	    SDL_crc32(0, data, size) != 0x3a814a32u) return;
+
+	// Inverse-map pixel centres around (10,10) using the approved 91% scale,
+	// 4 degree tilt and (+2,+1) shift. The original neck stays under the hair.
+	const double angle = 4 * 3.141592653589793 / 180;
+	const double c = SDL_cos(angle) / 0.91, s = SDL_sin(angle) / 0.91;
+	for (size_t i = 0; i < SDL_arraysize(offsets); ++i) {
+		byte *dest = data + offsets[i], source[width * rows];
+		memcpy(source, dest, sizeof(source));
+		for (int y = 0; y < rows; ++y) for (int x = 0; x < width; ++x) {
+			double dx = x + 0.5 - 12, dy = y + 0.5 - 11;
+			int sx = (int)SDL_floor(10 + c * dx + s * dy);
+			int sy = (int)SDL_floor(10 - s * dx + c * dy);
+			byte value = sx >= 0 && sx < width && sy >= 0 && sy < 16 ? source[sy * width + sx] : 0;
+			if (value || y < 16) dest[y * width + x] = value;
+		}
+	}
+}
+
 static bool load_pak_buffer(const char* pak_path) {
 	FILE* fp = fopen(pak_path, "rb");
 	if (fp == NULL) return false;
@@ -131,6 +158,7 @@ static bool load_pak_buffer(const char* pak_path) {
 		return false;
 	}
 
+	upgrade_sands_stance(new_buffer, new_size);
 	byte* old_buffer = pak_buffer;
 	pak_buffer = new_buffer;
 	pak_buffer_size = new_size;

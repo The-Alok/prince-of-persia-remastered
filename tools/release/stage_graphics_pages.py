@@ -39,6 +39,8 @@ def sha(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--update-catalog', action='store_true', help='Pin new downloads in the launcher source')
+    parser.add_argument('--previous-sands', type=Path, default=WORK/'live-sands-time.ppr',
+                        help='Previous published Sands add-on, retained for older launchers')
     args = parser.parse_args()
     base = (ROOT / 'data/res_dos.pak').read_bytes()
     if f'{sha(base)}  data/res_dos.pak' not in (ROOT / 'tools/release/bundled_data.sha256').read_text().splitlines():
@@ -65,6 +67,10 @@ def main():
                        f'     "{digest}",\n     "{sha(target)}"}},')
         cards.append(f'''<article><a href="{path}" download="{filename}">{title} <span>{len(patch)/1048576:.2f} MiB ↓</span></a>
 <details><summary>File details and SHA-256</summary><code>{filename}<br>{digest}</code></details></article>''')
+    previous = args.previous_sands.read_bytes()
+    if sha(previous) != '23813cbba19a7ea10173512e297fffed9125882de170e84623d619e4f54a9add':
+        raise SystemExit('Expected the original v1.1.1 Sands add-on for older launchers.')
+    payload['23813cbba19a/sands-time.ppr'] = previous
     text = '\n'.join(catalog + ['};', ''])
     if args.update_catalog:
         CATALOG.write_text(text)
@@ -107,7 +113,7 @@ summary{cursor:pointer}code{overflow-wrap:anywhere}small{display:block;margin-to
 <p>In the launcher, open <b>Graphics Packs</b>, choose a pack and select <b>Download &amp; install</b>. Each pack works with the included <b>''' + titles['dos'] + '''</b> pack.</p>
 <p>For offline installation, save a file below beside the launcher. Reopen Graphics Packs, select the matching pack and choose <b>Install local file</b>.</p>
 ''' + '\n'.join(cards) + '''
-<small>Requires the launcher with five downloadable packs. Older releases do not support these files.</small>
+<small>Use v1.1.2 or later for the updated Sands Reimagined standing pose. Older launchers can still download their original versions in the game.</small>
 <small>Unofficial fan project. Original game and Macintosh artwork by the Prince of Persia teams. ''' + titles['mac_prince'] + ' and ' + titles['snes_alt'] + ''' use Maurice Kaltofen’s SNES-PC-set. ''' + titles['snes'] + ''' uses KJ’s SNES Remnants. Artwork remains the property of its respective owners.</small>
 </main>
 </html>

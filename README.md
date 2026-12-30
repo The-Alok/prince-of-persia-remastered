@@ -2,7 +2,7 @@
 
 Play Jordan Mechner’s original adventure with six graphics styles, modern saves and optional assists. This unofficial fan project builds on [SDLPoP](https://github.com/NagyD/SDLPoP).
 
-**[Download v1.1.1](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
+**[Download v1.1.2](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
 
 ![Dungeon and palace scenes cycling through Sands Reimagined, DOS Classic, Macintosh Classic, SNES Crimson, SNES Emerald and SNES Midnight](doc/images/packs.gif)
 
@@ -23,13 +23,15 @@ Play Jordan Mechner’s original adventure with six graphics styles, modern save
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [v1.1.1 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/prince-of-persia-remastered-v1.1.1-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [v1.1.1 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/prince-of-persia-remastered-v1.1.1-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [v1.1.1 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/prince-of-persia-remastered-v1.1.1-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [v1.1.2 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.2/prince-of-persia-remastered-v1.1.2-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [v1.1.2 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.2/prince-of-persia-remastered-v1.1.2-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [v1.1.2 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.2/prince-of-persia-remastered-v1.1.2-macos-arm64.dmg) | Drag the app to Applications |
 
-[v1.1.1 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.1) · [v1.1.1 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/SHA256SUMS-v1.1.1.txt)
+[v1.1.2 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.2) · [v1.1.2 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.2/SHA256SUMS-v1.1.2.txt)
 
 ## Graphics packs
+
+**Upgrading Sands Reimagined** — v1.1.2 adjusts the Prince’s standing pose with and without the sword. Existing official packs get the correction in memory when loaded. You can keep your installed pack. Custom artwork stays unchanged.
 
 **DOS Classic** is included and works offline. For another look, open **Graphics Packs**, select a preview, then choose **Download & install → Use this pack**.
 
@@ -78,7 +80,7 @@ Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `li
 
 ## Player guide
 
-The defaults below apply to a fresh installation of v1.1.1. Existing settings may carry over when you upgrade.
+The defaults below apply to a fresh installation of v1.1.2. Existing settings may carry over when you upgrade.
 
 <details>
 <summary>Menus, maps, time trials, achievements and controls</summary>

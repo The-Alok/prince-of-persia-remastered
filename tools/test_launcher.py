@@ -268,7 +268,9 @@ def main():
                     dos = folder/'data/res_dos.pak'
                     shutil.copy2(ROOT/'data/res_dos.pak', dos)
                     if method == 'offline':
-                        patch, = args.local_packs.glob(f'*/{name}.ppr')
+                        catalog = (ROOT/'src/pack_downloads.inc').read_text()
+                        entry = catalog.split('{"' + pack_id + '",', 1)[1].split('}', 1)[0]
+                        patch = args.local_packs / entry.split('"')[3]
                         shutil.copy2(patch, folder/patch.name)
                     run(folder, mode, pack_id=pack_id, row=row)
                     pack = folder/f'data/res_{pack_id}.pak'
@@ -285,6 +287,34 @@ def main():
                     assert set((folder/'data').glob('*.pak')) == {dos, pack}
                     assert (folder/'data/pack-manager.cfg').read_text() == f'{pack_id} 0\n'
                     print(f'PASS {method} {name}', flush=True)
+        if args.local_packs:
+            # Reinstalling a previously saved v1.1.1 offline patch must work.
+            # On load the old bytes become identical to the current revision
+            # in memory. Custom artwork and files on disk stay untouched.
+            old = game('old-sands')
+            shutil.copy2(ROOT/'data/res_dos.pak', old/'data')
+            shutil.copy2(args.local_packs/'23813cbba19a/sands-time.ppr', old)
+            run(old, 'pack-fetch-previous', pack_id='sands_time')
+            previous = old/'data/res_sands_time.pak'
+            current = work/'pack-fetch-offline-sands-time/data/res_sands_time.pak'
+            original = previous.read_bytes()
+            assert hashlib.sha256(original).hexdigest() == '2d05d6930c342c0f0470b5e745293bc49391a0593d67b5407dd19b29a10873e9'
+            (work/'compat.c').write_text(r"""
+#include "pak.c"
+int main(int argc,char **argv) {
+    if (argc != 2 || !load_pak_buffer(argv[1])) return 1;
+    return fwrite(pak_buffer,1,pak_buffer_size,stdout) != pak_buffer_size;
+}
+""")
+            subprocess.run([*compiler, '-ffunction-sections', '-fdata-sections', str(work/'compat.c'),
+                            '-Wl,--gc-sections', '-o', work/'compat', *flags, '-lm'], check=True)
+            custom = work/'custom.pak'
+            custom.write_bytes(original[:-1]+bytes([original[-1]^1]))
+            for path in (previous, current, custom):
+                expected = custom if path == custom else current
+                assert subprocess.check_output([work/'compat', path]) == expected.read_bytes()
+            assert previous.read_bytes() == original
+            print('PASS previous, current and custom Sands packs', flush=True)
         if args.addon:
             folder = game('manager')
             for f in (ROOT/'data').glob('res_*.pak'):
