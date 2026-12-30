@@ -288,9 +288,14 @@ def main():
                     assert (folder/'data/pack-manager.cfg').read_text() == f'{pack_id} 0\n'
                     print(f'PASS {method} {name}', flush=True)
         if args.local_packs:
-            # Reinstalling a previously saved v1.1.1 offline patch must work.
-            # On load the old bytes become identical to the current revision
-            # in memory. Custom artwork and files on disk stay untouched.
+            # The v1.1.1 pack gains only the v1.1.2 standing pose in memory.
+            # Newer and custom artwork and files on disk stay untouched.
+            prior = game('standing-sands')
+            shutil.copy2(ROOT/'data/res_dos.pak', prior/'data')
+            shutil.copy2(args.local_packs/'7f5281fbb20c/sands-time.ppr', prior)
+            run(prior, 'pack-fetch-standing', pack_id='sands_time')
+            standing = prior/'data/res_sands_time.pak'
+            assert hashlib.sha256(standing.read_bytes()).hexdigest() == '239ea6ee6b35f15d0edc3a8508db76ba9adee13dbfd735860d3a21527d9c913e'
             old = game('old-sands')
             shutil.copy2(ROOT/'data/res_dos.pak', old/'data')
             shutil.copy2(args.local_packs/'23813cbba19a/sands-time.ppr', old)
@@ -310,8 +315,8 @@ int main(int argc,char **argv) {
                             '-Wl,--gc-sections', '-o', work/'compat', *flags, '-lm'], check=True)
             custom = work/'custom.pak'
             custom.write_bytes(original[:-1]+bytes([original[-1]^1]))
-            for path in (previous, current, custom):
-                expected = custom if path == custom else current
+            for path in (previous, standing, current, custom):
+                expected = standing if path == previous else path
                 assert subprocess.check_output([work/'compat', path]) == expected.read_bytes()
             assert previous.read_bytes() == original
             print('PASS previous, current and custom Sands packs', flush=True)

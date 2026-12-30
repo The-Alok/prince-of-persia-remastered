@@ -2,7 +2,7 @@
 
 Play Jordan Mechner’s original adventure with six graphics styles, modern saves and optional assists. This unofficial fan project builds on [SDLPoP](https://github.com/NagyD/SDLPoP).
 
-**[Download v1.1.3](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
+**[Download v1.1.4](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
 
 ![Dungeon and palace scenes cycling through Sands Reimagined, DOS Classic, Macintosh Classic, SNES Crimson, SNES Emerald and SNES Midnight](doc/images/packs.gif)
 
@@ -23,17 +23,17 @@ Play Jordan Mechner’s original adventure with six graphics styles, modern save
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [v1.1.3 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.3/prince-of-persia-remastered-v1.1.3-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [v1.1.3 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.3/prince-of-persia-remastered-v1.1.3-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [v1.1.3 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.3/prince-of-persia-remastered-v1.1.3-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [v1.1.4 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.4/prince-of-persia-remastered-v1.1.4-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [v1.1.4 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.4/prince-of-persia-remastered-v1.1.4-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [v1.1.4 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.4/prince-of-persia-remastered-v1.1.4-macos-arm64.dmg) | Drag the app to Applications |
 
-[v1.1.3 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.3) · [v1.1.3 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.3/SHA256SUMS-v1.1.3.txt)
+[v1.1.4 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.4) · [v1.1.4 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.4/SHA256SUMS-v1.1.4.txt)
 
 ## Graphics packs
 
-**New in v1.1.3** — Macintosh Classic and Sands Reimagined show the edges of platforms in the room above, including pressure plates and loose floors. Gaps stay visible so you can plan your climb.
+**New in v1.1.4** — The Prince’s hands and feet line up more closely with ledges, walls and running jumps across the five optional packs. Sands Reimagined also revises his head and body proportions in motion, including combat and sword-carrying poses.
 
-Sands Reimagined also adjusts the Prince’s standing pose with and without the sword. Keep your installed official pack. The game applies both fixes automatically, even offline. Custom packs keep their own artwork.
+**Updating Sands Reimagined** — The placement fixes come with the game. To get the new artwork, close the game, move `data/res_sands_time.pak` and any backup `data/res_sands_time.pak.disabled` and old `sands-time.ppr` to a safe folder outside the installation, then download Sands Reimagined again. On macOS, these files are under `~/Library/Application Support/PrinceRemastered/`. Keep your existing pack if you prefer its artwork.
 
 **DOS Classic** is included and works offline. For another look, open **Graphics Packs**, select a preview, then choose **Download & install → Use this pack**.
 
@@ -82,7 +82,7 @@ Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `li
 
 ## Player guide
 
-The defaults below apply to a fresh installation of v1.1.3. Existing settings may carry over when you upgrade.
+The defaults below apply to a fresh installation of v1.1.4. Existing settings may carry over when you upgrade.
 
 <details>
 <summary>Menus, maps, time trials, achievements and controls</summary>

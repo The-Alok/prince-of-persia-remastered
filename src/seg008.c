@@ -2250,6 +2250,11 @@ void draw_mid(int index) {
 		}
 		draw_native_image_physical_blit(image, physical_x, physical_y, blit);
 	} else {
+		if (chtab_id == id_chtab_2_kid && !native_actor) {
+			/* Indexed actors are drawn in 320x200 units. */
+			xpos += midtable_entry->render_dx / 2;
+			ypos += midtable_entry->render_dy / 2;
+		}
 		if (midtable_entry->peel) {
 			add_peel(round_xpos_to_byte(xpos, 0), round_xpos_to_byte(logical_image_width(image) + xpos, 1), ypos, logical_image_height(image));
 		}
@@ -3052,6 +3057,107 @@ void draw_guard() {
 	}
 }
 
+/* Contact corrections belong to a single submitted body. Keep the X280
+ * simulation, the 320x200 clip globals and the source images untouched. */
+static int kid_contact_tile(int col) {
+	int room = Char.room;
+	if (col < 0) {
+		room = level.roomlinks[room - 1].left;
+		col += 10;
+	} else if (col >= 10) {
+		room = level.roomlinks[room - 1].right;
+		col -= 10;
+	}
+	if (!room || room > 24) return tiles_20_wall;
+	int pos = (room - 1) * 30 + Char.curr_row * 10 + col;
+	byte tile = level.fg[pos] & 0x1F, modifier = level.bg[pos];
+	return resolve_tile_appearance(&tile, &modifier);
+}
+
+static void register_kid_contacts(objtable_type* body) {
+	if (body->chtab_id != id_chtab_2_kid || Char.charid != charid_0_kid ||
+	    is_cutscene || !Char.room || Char.room > 24 || Char.curr_row < 0 || Char.curr_row > 2) return;
+	const int native = uses_mac_native_full();
+	if (!native && strcasecmp(graphics_pack_name, "mac_prince") &&
+	    strcasecmp(graphics_pack_name, "snes_alt") && strcasecmp(graphics_pack_name, "snes")) return;
+
+	const int frame = Char.frame;
+	const int forward = Char.direction == dir_0_right ? 1 : -1;
+	const int floor_dy = 2 * (MAC_FLOOR_TOP_ANCHOR + 1);
+	const int swinging = frame >= frame_87_hanging_1 && frame <= frame_99_hanging_13;
+	const int reaching = frame == frame_79_jumphang && Char.action == actions_2_hang_climb;
+	if (reaching || swinging || frame == frame_80_jumphang || frame == frame_135_climbing_1 ||
+	    frame == frame_136_climbing_2) {
+		/* At row 1 the unobscured DOS grip is at physical y=108. The
+		 * native grip is at 111 and the lip itself is six pixels higher.
+		 * Keep the right-facing clip flush with the lip as well. Frames
+		 * 137..144 are registered by the original climb masks. */
+		if (native) {
+			body->render_dy = floor_dy - 3;
+			if (frame == frame_89_hanging_3) body->render_dy += 2;
+			if (reaching) body->render_dy = floor_dy + 4;
+			if (uses_sands_time() && (frame == frame_135_climbing_1 || frame == frame_136_climbing_2))
+				body->render_dx = -3 * forward;
+			/* The linked-room front at the top already ends at logical row 3. */
+			if (Char.curr_row > 0 && body->clip.top == y_clip[Char.curr_row + 1])
+				body->clip.top += floor_dy / 2;
+		} else {
+			/* All three SNES palettes use the same poses. Keep the
+			 * gripping hand fixed through the swing, in doubled pixels. */
+			static const sbyte swing_dy[] = {0,0,0,0,2,-2,0,0,-2,0,0,-2,0};
+			static const sbyte swing_dx[] = {-4,-4,0,-2,-2,-2,-2,2,2,2,4,4,2};
+			if (swinging) {
+				body->render_dy = swing_dy[frame - frame_87_hanging_1];
+				body->render_dx = forward * swing_dx[frame - frame_87_hanging_1];
+			}
+			if (frame == frame_80_jumphang) body->render_dy = -2;
+		}
+		return;
+	}
+
+	if (obj_y != y_land[Char.curr_row + 1] ||
+	    !((frame >= frame_1_start_run && frame <= frame_39_start_run_jump_6) ||
+	      (frame >= frame_45_turn && frame <= frame_69_start_jump_up_3) ||
+	      frame == frame_86_test_foot ||
+	      (frame >= frame_107_fall_land_1 && frame <= frame_132_stepping_12))) return;
+
+	/* Locate the nearest boundary from the frame's planted weight in
+	 * actor units. Use copies of the visible tiles, never get_tile(),
+	 * which would change the gameplay room and collision cursors. */
+	int weight = dx_weight() - SCREENSPACE_X;
+	if (weight < 0 || weight >= 11 * TILE_SIZEX) return;
+	int col = weight / TILE_SIZEX;
+	int distance = abs(weight % TILE_SIZEX - TILE_MIDX);
+	int left = kid_contact_tile(col - 1), right = kid_contact_tile(col);
+	if (tile_is_floor(left) == tile_is_floor(right)) return;
+	int wall = left == tiles_20_wall;
+	/* The visible right wall is its vertical foreground face. Its
+	 * existing clip already hides the Prince at full contact. */
+	if (right == tiles_20_wall) return;
+
+	/* The diagonal recedes two screen pixels for each row. Restoring
+	 * the native floor baseline therefore corrects a 12px apparent X
+	 * error on BOTH facings. Ease out over the rest of the half-tile. */
+	if (native) body->render_dy = MAX(floor_dy, 2 * (distance - TILE_MIDX));
+	if (distance > 3) return;
+	int dx = 0;
+	if (wall) {
+		/* At the left wall the native face extends two pixels farther
+		 * than DOS. The SNES back falls two pixels short after turning. */
+		if (frame == frame_15_stand && ((forward < 0 && native) || (forward > 0 && !native))) dx = -2;
+	} else if (native) {
+		/* Residual offsets of the planted boot, relative to the DOS sole. */
+		if (frame == frame_55_runturn) dx = uses_sands_time() ? -5 : -2;
+		if (frame == frame_117_stand_up_from_crouch_8 && uses_sands_time()) dx = -4;
+		if (frame == frame_39_start_run_jump_6 && uses_sands_time()) dx = 5;
+	} else {
+		if (frame == frame_15_stand || (frame >= frame_49_turn && frame <= frame_56_runturn) ||
+		    (frame >= frame_116_stand_up_from_crouch_7 && frame <= frame_119_stand_up_from_crouch_10)) dx = -2;
+		if (frame == frame_38_start_run_jump_5) dx = 4;
+	}
+	body->render_dx = forward * dx;
+}
+
 // seg008:22F0
 void add_kid_to_objtable() {
 	//printf("add_kid_to_objtable\n");
@@ -3113,6 +3219,7 @@ void add_objtable(byte obj_type) {
 	entry_addr->id = obj_id;
 	entry_addr->direction = obj_direction;
 	entry_addr->render_dx = entry_addr->render_dy = 0;
+	if (obj_type == 0) register_kid_contacts(entry_addr);
 	mark_obj_tile_redraw(index);
 }
 

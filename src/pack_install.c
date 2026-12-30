@@ -30,9 +30,15 @@ extern char **environ;
 #include "pack_downloads.inc"
 #define PACK_HOST "https://prince-remastered-packs.pages.dev/"
 
-/* Previously downloaded DOS-based Sands add-ons have the same size.
+/* The v1.1.1 and v1.1.2/v1.1.3 DOS-based Sands add-ons share a size.
  * Accept only the exact published patch and its matching output pair. */
 static const char previous_sands_sha[] = "23813cbba19a7ea10173512e297fffed9125882de170e84623d619e4f54a9add";
+
+static const PackDownload standing_sands = {
+    "sands_time", "sands-time.ppr", "7f5281fbb20c/sands-time.ppr", 6791970, 6772770,
+    "7f5281fbb20c28c7b32034b0b16353d3b9fdd5f6cdfcc3529e79e96b371ea161",
+    "239ea6ee6b35f15d0edc3a8508db76ba9adee13dbfd735860d3a21527d9c913e"
+};
 
 /* Earlier development builds used a local Mac-based Sands patch. */
 static const PackDownload legacy_sands = {
@@ -113,7 +119,11 @@ void pack_source(PackInstall *job, const char *directory, const char *id) {
     if (SDL_asprintf(&path,"%s%s",directory,pack->filename)<0) return;
     SDL_RWops *f=SDL_RWFromFile(path,"rb");
     if (f) {
-        if (sands && SDL_RWsize(f)==(Sint64)legacy_sands.size) job->download=&legacy_sands;
+        if (sands) {
+            Sint64 size=SDL_RWsize(f);
+            if (size==(Sint64)legacy_sands.size) job->download=&legacy_sands;
+            else if (size==(Sint64)standing_sands.size) job->download=&standing_sands;
+        }
         SDL_RWclose(f);
         job->local=path;
         return;
@@ -276,7 +286,7 @@ int pack_install_worker(void *context) {
     }
     if (!error && !SDL_AtomicGet(&j->cancel)) {
         SDL_AtomicSet(&j->percent,97);
-        int previous = j->local && !legacy && !strcmp(d->id,"sands_time") &&
+        int previous = j->local && d==&standing_sands &&
                        matches(patch,d->size,previous_sands_sha);
         if ((!previous && !matches(patch,d->size,d->sha)) ||
             !assemble(base,base_size,patch,d->size,output,d->output_size) ||

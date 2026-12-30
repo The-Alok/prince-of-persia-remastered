@@ -43,9 +43,12 @@ Maintainers with all five optional packs installed can run
 directory and check the launcher catalog. Only deploy the directory printed
 by that command. Keep existing download paths available to older launchers.
 Supply the original v1.1.1 add-on with `--previous-sands PATH` if it is
-not cached in `.build/pack-manager/live-sands-time.ppr`. Its original
-[download](https://prince-remastered-packs.pages.dev/23813cbba19a/sands-time.ppr)
-is checked against its published SHA-256 and retained for older launchers.
+not cached in `.build/pack-manager/live-sands-time.ppr`. Supply the v1.1.2/v1.1.3 add-on
+with `--standing-sands PATH` if it is not cached in
+`.build/pack-manager/standing-sands-time.ppr`. The staging script checks the
+[v1.1.1](https://prince-remastered-packs.pages.dev/23813cbba19a/sands-time.ppr)
+and [v1.1.2/v1.1.3](https://prince-remastered-packs.pages.dev/7f5281fbb20c/sands-time.ppr)
+downloads against their published SHA-256 hashes and preserves both paths.
 For a reviewed new revision, use `--update-catalog`, rebuild the launcher
 and test with `python3 tools/test_launcher.py --local-packs <directory>`.
 After publishing, run `python3 tools/test_launcher.py --live-packs`.
