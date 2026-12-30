@@ -9,11 +9,12 @@ permissions:
 
 jobs:
   dmg:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 9c949d44e37ea7f018bed22ff6db2797dbb80343
           persist-credentials: false
       - name: Install build tools
         env:
@@ -23,7 +24,11 @@ jobs:
           test "$(uname -m)" = arm64
           brew install pkgconf sdl2 sdl2_image sdl3 dylibbundler
       - name: Build app and disk image
-        run: bash tools/release/build_macos_dmg.sh
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "15.0"
+        run: |
+          test "$(git rev-parse HEAD)" = 9c949d44e37ea7f018bed22ff6db2797dbb80343
+          bash tools/release/build_macos_dmg.sh
       - name: Verify the mounted app and DOS Classic inventory
         run: |
           set -euo pipefail
@@ -41,6 +46,9 @@ jobs:
           test -f "$game/doc/images/graphics-manager.png"
           lipo "$game/prince" -verify_arch arm64
           lipo "$game/runtime/prince-engine" -verify_arch arm64
+          for bin in "$game/prince" "$game/runtime/prince-engine" "$game"/Frameworks/*.dylib; do
+            echo "$(basename "$bin") $(otool -l "$bin" | awk '/minos/ {print $2}')"
+          done
           cd "$game"
           SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./prince --version | grep -F "v$version"
           cd "$GITHUB_WORKSPACE"
