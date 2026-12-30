@@ -182,6 +182,10 @@ void draw_trob() {
 // seg007:0218
 void redraw_tile_height() {
 	short tilepos = get_trob_pos_in_drawn_room();
+	/* A changing plate or loose floor above the viewport can expose the
+	 * room behind it. Negative positions have no wipe, and a black strip
+	 * would erase the native scenery under the transparent front. */
+	if (tilepos < 0 && uses_mac_native_full()) need_full_redraw = 1;
 	set_redraw_full(tilepos, 1);
 	set_wipe(tilepos, 1);
 	tilepos = get_trob_right_pos_in_drawn_room();

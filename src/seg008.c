@@ -877,13 +877,32 @@ static void mac_draw_other_overlay_exact(void) {
 	}
 }
 
+static void mac_draw_above_front(void) {
+	/* A native front normally ends at draw_main_y. In the partial row this
+	 * is -1, hiding the entire platform. Use draw_bottom_y (2) here, exposing
+	 * three logical rows (six physical pixels), with the original SHPD origin.
+	 * Pillars, torches and pickups share the ordinary floor front. */
+	mac_floor_state_type state;
+	int id = tile_table[tiles_1_floor].bottom_id;
+	if (mac_get_floor_state(curr_tile, curr_modifier, &state)) {
+		id = state.front_id;
+	} else if (curr_tile >= COUNT(tile_table) || tile_table[curr_tile].bottom_id != id) {
+		mac_draw_current_floor_front();
+		return;
+	}
+	/* Follow airborne MID redraws (including torch mattes) but leave the
+	 * foreground of the room below in front of the strip. */
+	mac_add_mid_anchor_exact(id_chtab_6_environment, id, draw_xh * 8,
+	                         draw_bottom_y, blitters_10h_transp, 0);
+}
+
 static void mac_draw_tile_above_exact(void) {
 	/* Match SDLPoP's above-room partial draw: only pieces that can protrude into
 	 * the visible room are submitted. Exact origins still allow odd-pixel edges. */
 	mac_draw_left_floor_overhang();
 	mac_draw_below_gate_top();
 	mac_draw_left_other_overhang();
-	mac_draw_current_floor_front();
+	mac_draw_above_front();
 	mac_draw_current_foreground();
 }
 
@@ -1026,6 +1045,16 @@ void redraw_needed(short tilepos) {
 			 * Keeping this as a distinct phase prevents floor/back pieces from
 			 * being redundantly re-submitted while preserving pillar depth. */
 			redraw_mac_fore = 1;
+		}
+		/* Restore the top strip after its background, then keep the
+		 * foreground (pillars, gate posts and walls) in front of it. */
+		if (drawn_row == 0) {
+			bool torch_overlay = redraw_mac_other_overlay &&
+			                     (tile_left == tiles_19_torch || tile_left == tiles_30_torch_with_debris);
+			if (redraw_mac_tile || torch_overlay)
+				redraw_frames_above[drawn_col] = MAX(redraw_frames_above[drawn_col], 1);
+			if (!redraw_mac_tile && redraw_frames_above[drawn_col])
+				redraw_mac_fore = 1;
 		}
 		if (redraw_mac_tile) {
 			mac_draw_tile_exact();
@@ -2537,7 +2566,10 @@ static void mac_expand_background_redraws(void) {
 		get_tile_to_draw(drawn_room, col - 1, drawn_row, &left, &modifier, tiles_20_wall);
 		get_tile_to_draw(drawn_room, col, drawn_row, &tile, &unused, tiles_20_wall);
 		int pos = tbl_line[drawn_row] + col;
-		if (mac_is_palace() && left == tiles_20_wall && !(modifier & 0x80) && tile != tiles_20_wall &&
+		/* Big-pillar top res289 reaches 2 or 3 physical pixels back from
+		 * the next cell into this one, including the above-room strip. */
+		bool stripe = mac_is_palace() && left == tiles_20_wall && !(modifier & 0x80) && tile != tiles_20_wall;
+		if ((stripe || (drawn_row == 0 && tile == tiles_9_bigpillar_top)) &&
 		    (wipe_frames[pos] || redraw_frames_full[pos] || redraw_frames_anim[pos] ||
 		     wipe_frames[pos + 1] || redraw_frames_full[pos + 1] || redraw_frames_anim[pos + 1])) {
 			redraw_frames_full[pos] = MAX(redraw_frames_full[pos], 1);

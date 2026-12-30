@@ -312,6 +312,85 @@ static void check_floor_seams(const char* env) {
 	}
 }
 
+/* A clean/incremental comparison alone misses a front clipped out of both.
+ * Compare against a real empty upper room, including gaps and both edges. */
+static void check_above_fronts(const char* env) {
+	setup_floor(tiles_0_empty, tiles_0_empty, 2, 0);
+	level.roomlinks[0].up = 2;
+	level.roomlinks[1].down = 1;
+	load_room_links();
+	render_full_floor();
+	SDL_Surface* empty = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
+	assert(empty);
+	const byte tiles[10] = {tiles_1_floor, tiles_0_empty, tiles_6_closer, tiles_15_opener,
+		tiles_11_loose, tiles_0_empty, tiles_5_stuck, tiles_3_pillar, tiles_0_empty, tiles_19_torch};
+	memcpy(&level.fg[30 + 20], tiles, sizeof(tiles));
+	level.bg[30 + 23] = 1;
+	render_full_floor();
+	SDL_Surface* actual = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
+	assert(actual);
+	for (int col = 0; col < 10; ++col) {
+		/* Native button fronts 296/349 end in two black rows that
+		 * match the empty Mac background. Sands has a textured backdrop. */
+		int button = tiles[col] == tiles_6_closer || tiles[col] == tiles_15_opener;
+		int visible = !tiles[col] ? 0 : (button && !uses_sands_time() ? 4 : 6);
+		for (int y = 0; y < 7; ++y) {
+			const Uint32* a = (Uint32*)((byte*)actual->pixels + y * actual->pitch);
+			const Uint32* b = (Uint32*)((byte*)empty->pixels + y * empty->pitch);
+			int changed = 0;
+			for (int x = col * 64; x < col * 64 + 64; ++x) if (a[x] != b[x]) ++changed;
+			++checks;
+			if (y < visible ? changed < 32 : changed != 0) {
+				printf("FLOOR FAIL %s above tile %d col %d y %d changed %d\n", env, tiles[col], col, y, changed);
+				++failures;
+			}
+		}
+	}
+	SDL_FreeSurface(actual);
+	SDL_FreeSurface(empty);
+	for (int col = 2; col <= 4; ++col) {
+		/* Press/release both plate types, then shake and drop the loose tile. */
+		for (int step = 0; step < (col == 4 ? 11 : 2); ++step) {
+			trob.room = 2;
+			trob.tilepos = 20 + col;
+			trob.type = 0;
+			if (col == 4) {
+				animate_tile();
+			} else {
+				set_doorlink_timer(col - 2, step == 0 ? 5 : 0);
+				redraw_11h();
+			}
+			render_floor_changes();
+			char label[96];
+			snprintf(label, sizeof(label), "%s-above-col%d-step%d", env, col, step);
+			compare_floor(label);
+		}
+	}
+	assert(level.fg[30 + 24] == tiles_0_empty);
+
+	/* Redraw just the linked front over the top row, then just the row. */
+	setup_floor(tiles_0_empty, tiles_0_empty, 2, 0);
+	level.roomlinks[0].up = 2;
+	level.roomlinks[1].down = 1;
+	const byte below[] = {tiles_20_wall, tiles_0_empty, tiles_3_pillar, tiles_9_bigpillar_top,
+		tiles_4_gate, tiles_7_doortop_with_floor, tiles_19_torch, tiles_0_empty, tiles_20_wall, tiles_20_wall};
+	memcpy(level.fg, below, sizeof(below));
+	memset(&level.fg[30 + 20], tiles_1_floor, 10);
+	load_room_links();
+	render_full_floor();
+	for (int col = 0; col < 10; ++col) {
+		redraw_frames_above[col] = 1;
+		render_floor_changes();
+		char label[96];
+		snprintf(label, sizeof(label), "%s-above-refresh-col%d", env, col);
+		compare_floor(label);
+		set_redraw_full(col, 1);
+		render_floor_changes();
+		snprintf(label, sizeof(label), "%s-below-refresh-col%d", env, col);
+		compare_floor(label);
+	}
+}
+
 void check_interactive_floors(const char* output) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	audit_output = output;
@@ -324,6 +403,7 @@ void check_interactive_floors(const char* output) {
 		check_debris(env);
 		check_floor_seams(env);
 		check_boundaries(env);
+		check_above_fronts(env);
 	}
 	printf("FLOOR AUDIT: %d checks, %d failures\n", checks, failures);
 	assert(failures == 0);

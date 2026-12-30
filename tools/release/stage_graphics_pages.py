@@ -113,7 +113,7 @@ summary{cursor:pointer}code{overflow-wrap:anywhere}small{display:block;margin-to
 <p>In the launcher, open <b>Graphics Packs</b>, choose a pack and select <b>Download &amp; install</b>. Each pack works with the included <b>''' + titles['dos'] + '''</b> pack.</p>
 <p>For offline installation, save a file below beside the launcher. Reopen Graphics Packs, select the matching pack and choose <b>Install local file</b>.</p>
 ''' + '\n'.join(cards) + '''
-<small>Use v1.1.2 or later for the updated Sands Reimagined standing pose. Older launchers can still download their original versions in the game.</small>
+<small>Update the game to v1.1.3 or later to see overhead platforms in Macintosh Classic and Sands Reimagined and the revised Sands standing pose. Existing official packs work offline. Older launchers can still download their original versions.</small>
 <small>Unofficial fan project. Original game and Macintosh artwork by the Prince of Persia teams. ''' + titles['mac_prince'] + ' and ' + titles['snes_alt'] + ''' use Maurice Kaltofen’s SNES-PC-set. ''' + titles['snes'] + ''' uses KJ’s SNES Remnants. Artwork remains the property of its respective owners.</small>
 </main>
 </html>
