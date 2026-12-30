@@ -8,10 +8,9 @@ cd "$ROOT"
 [[ "$(uname -s)" == Darwin ]] || { echo "Run this on macOS." >&2; exit 1; }
 ARM_LIBS="$RUNNER_TEMP/arm64-libs"
 test -f "$ARM_LIBS/libSDL2-2.0.0.dylib"
-for tool in make clang pkg-config brew dylibbundler hdiutil codesign strings; do
+for tool in make clang hdiutil codesign strings; do
     command -v "$tool" >/dev/null || { echo "Missing $tool. Install Xcode Command Line Tools and Homebrew dependencies first." >&2; exit 1; }
 done
-pkg-config --exists sdl2 SDL2_image || { echo "Install SDL2 and SDL2_image with Homebrew." >&2; exit 1; }
 
 VERSION="$(sed -n 's/^#define REMASTERED_VERSION "\([^"]*\)"/\1/p' src/config.h)"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]] || { echo "Invalid release version: $VERSION" >&2; exit 1; }
@@ -20,10 +19,10 @@ mkdir -p "$OUT"
 DMG="$OUT/prince-of-persia-remastered-v${VERSION}-macos-arm64.dmg"
 [[ ! -e "$DMG" ]] || { echo "Refusing to overwrite $DMG" >&2; exit 1; }
 
-# Compile the exact checkout with the installed macOS SDL libraries.
+# Compile the release sources with SDL headers and the pinned arm64 libraries.
 make -C src clean
 make -C src -j"$(sysctl -n hw.ncpu)" CC=clang \
-    LDFLAGS="-arch arm64 -mmacosx-version-min=15.0" LIBS="$ARM_LIBS/libSDL2-2.0.0.dylib $ARM_LIBS/libSDL2_image-2.0.0.dylib" CFLAGS="-std=gnu99 -O2 -include strings.h $(pkg-config --cflags sdl2 SDL2_image)"
+    LDFLAGS="-arch arm64 -mmacosx-version-min=15.0" LIBS="$ARM_LIBS/libSDL2-2.0.0.dylib $ARM_LIBS/libSDL2_image-2.0.0.dylib" CFLAGS="-std=gnu99 -O2 -include strings.h -I$RUNNER_TEMP/include -I$RUNNER_TEMP/include/SDL2"
 [[ -x prince && -x runtime/prince-engine ]] || { echo "Build did not produce both executables." >&2; exit 1; }
 
 STAGE="$(mktemp -d)"
