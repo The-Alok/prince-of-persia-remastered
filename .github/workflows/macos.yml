@@ -9,21 +9,46 @@ permissions:
 
 jobs:
   dmg:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Install build tools
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          test "$(uname -m)" = arm64
-          brew install pkgconf sdl2 sdl2_image sdl3 dylibbundler
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p sdk include/SDL2 sdk-mount
+          get_sdl() {
+            local name="$1" url="$2" sha="$3"
+            curl --retry 3 -fsSL "$url" -o "$name.dmg"
+            echo "$sha  $name.dmg" | shasum -a 256 -c
+            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/sdk-mount" "$name.dmg"
+            cp -R "sdk-mount/$name.framework" sdk/
+            cp -L "sdk/$name.framework/Headers/"*.h include/SDL2/
+            hdiutil detach "$RUNNER_TEMP/sdk-mount"
+            mkdir -p sdk-mount
+          }
+          get_sdl SDL2 https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.dmg 4a7ac31640d70214e848f994be8a12849c0f97918a7e6c2e27a40036166d1a7f
+          get_sdl SDL2_image https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.12/SDL2_image-2.8.12.dmg 3f2599c44b2fc536a1248b58c3e7766ad157c9e14fafcbb6f9d85678c8fb3bed
       - name: Build app and disk image
-        run: bash tools/release/build_macos_dmg.sh
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/The-Alok/prince-of-persia-remastered.git refs/heads/build/macos-v1.1.5
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = 891114616e71243b9aad8c4c3dcc80165df37a63
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/macos.yml' ':!tools/release/build_macos_dmg.sh'
+          make -C src -j2 CC=clang CFLAGS="-std=gnu99 -O2 -include strings.h -I$RUNNER_TEMP/include -I$RUNNER_TEMP/include/SDL2" LIBS="-F$RUNNER_TEMP/sdk -framework SDL2 -framework SDL2_image -Wl,-rpath,$RUNNER_TEMP/sdk"
+          DYLD_FRAMEWORK_PATH="$RUNNER_TEMP/sdk" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./prince --version | grep -F v1.1.5
+          cd "$RUNNER_TEMP"
+          curl --retry 3 -fsSL https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.1/prince-of-persia-remastered-v1.1.1-macos-arm64.dmg -o prior.dmg
+          echo "df6cc20b19d355aeafe2883e9f605794effb953fa203176b20b99026da7de89a  prior.dmg" | shasum -a 256 -c
+          mkdir old
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/old" prior.dmg
+          cp -R "old/Prince of Persia Remastered.app/Contents/Resources/game/Frameworks" arm64-libs
+          hdiutil detach "$RUNNER_TEMP/old"
+          cd "$GITHUB_WORKSPACE"
+          bash tools/release/build_macos_dmg.sh
       - name: Verify the mounted app and DOS Classic inventory
         run: |
           set -euo pipefail
@@ -41,8 +66,19 @@ jobs:
           test -f "$game/doc/images/graphics-manager.png"
           lipo "$game/prince" -verify_arch arm64
           lipo "$game/runtime/prince-engine" -verify_arch arm64
-          cd "$game"
-          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./prince --version | grep -F "v$version"
+          test "$version" = "1.1.5"
+          for bin in "$game/prince" "$game/runtime/prince-engine" "$game"/Frameworks/*.dylib; do
+            lipo "$bin" -verify_arch arm64
+            # A library's own LC_ID_DYLIB is not a dependency.
+            otool -l "$bin" | awk '$1=="cmd" {load=($2=="LC_LOAD_DYLIB" || $2=="LC_LOAD_WEAK_DYLIB" || $2=="LC_REEXPORT_DYLIB")} load && $1=="name" {print $2}' | while read -r lib; do
+              case "$lib" in
+                /usr/lib/*|/System/Library/*) ;;
+                @executable_path/Frameworks/*) test -f "$game/Frameworks/${lib##*/}" ;;
+                *) echo "Unexpected dependency $lib"; exit 1 ;;
+              esac
+            done
+          done
+          strings "$game/runtime/prince-engine" | grep -F '1.1.5' >/dev/null
           cd "$GITHUB_WORKSPACE"
       - uses: actions/upload-artifact@v4
         with:

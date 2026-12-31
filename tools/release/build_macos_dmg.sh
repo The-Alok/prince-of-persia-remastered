@@ -6,11 +6,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 [[ "$(uname -s)" == Darwin ]] || { echo "Run this on macOS." >&2; exit 1; }
-[[ "$(uname -m)" == arm64 ]] || { echo "Build on Apple Silicon (arm64)." >&2; exit 1; }
-for tool in make clang pkg-config brew dylibbundler hdiutil codesign strings; do
+ARM_LIBS="$RUNNER_TEMP/arm64-libs"
+test -f "$ARM_LIBS/libSDL2-2.0.0.dylib"
+for tool in make clang hdiutil codesign strings; do
     command -v "$tool" >/dev/null || { echo "Missing $tool. Install Xcode Command Line Tools and Homebrew dependencies first." >&2; exit 1; }
 done
-pkg-config --exists sdl2 SDL2_image || { echo "Install SDL2 and SDL2_image with Homebrew." >&2; exit 1; }
 
 VERSION="$(sed -n 's/^#define REMASTERED_VERSION "\([^"]*\)"/\1/p' src/config.h)"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]] || { echo "Invalid release version: $VERSION" >&2; exit 1; }
@@ -19,10 +19,10 @@ mkdir -p "$OUT"
 DMG="$OUT/prince-of-persia-remastered-v${VERSION}-macos-arm64.dmg"
 [[ ! -e "$DMG" ]] || { echo "Refusing to overwrite $DMG" >&2; exit 1; }
 
-# Compile the exact checkout with the installed macOS SDL libraries.
+# Compile the release sources with SDL headers and the pinned arm64 libraries.
 make -C src clean
 make -C src -j"$(sysctl -n hw.ncpu)" CC=clang \
-    CFLAGS="-std=gnu99 -O2 -include strings.h $(pkg-config --cflags sdl2 SDL2_image)"
+    LDFLAGS="-arch arm64 -mmacosx-version-min=15.0" LIBS="$ARM_LIBS/libSDL2-2.0.0.dylib $ARM_LIBS/libSDL2_image-2.0.0.dylib" CFLAGS="-std=gnu99 -O2 -include strings.h -I$RUNNER_TEMP/include -I$RUNNER_TEMP/include/SDL2"
 [[ -x prince && -x runtime/prince-engine ]] || { echo "Build did not produce both executables." >&2; exit 1; }
 
 STAGE="$(mktemp -d)"
@@ -109,17 +109,9 @@ PLIST
 # Put the libraries inside the copied game tree. The runtime symlink makes the
 # same @executable_path/Frameworks install names work for both executables.
 ln -s ../Frameworks "$GAME/runtime/Frameworks"
-for executable in "$GAME/prince" "$GAME/runtime/prince-engine"; do
-    dylibbundler -b -of -x "$executable" -d "$FRAMEWORKS" -p '@executable_path/Frameworks/'
-done
-# Homebrew's SDL2 compatibility build uses dlopen for SDL3, so SDL3 is not
-# visible to otool -L or dylibbundler's dependency scan. Bundle it explicitly.
-if strings "$FRAMEWORKS/libSDL2-2.0.0.dylib" | grep -F 'Failed loading SDL3 library.' >/dev/null; then
-    SDL3_SOURCE="$(brew --prefix sdl3)/lib/libSDL3.dylib"
-    [[ -f "$SDL3_SOURCE" ]] || { echo "SDL2-compat needs SDL3, but libSDL3.dylib was not found." >&2; exit 1; }
-    cp -L "$SDL3_SOURCE" "$FRAMEWORKS/libSDL3.dylib"
-    dylibbundler -b -of -x "$FRAMEWORKS/libSDL3.dylib" -d "$FRAMEWORKS" -p '@executable_path/Frameworks/'
-fi
+# Reuse only the pinned arm64 SDL libraries and their dependencies.
+cp -p "$ARM_LIBS"/*.dylib "$FRAMEWORKS/"
+test -f "$FRAMEWORKS/libSDL3.dylib"
 if [[ ! -L "$GAME/runtime/Frameworks" || "$(readlink "$GAME/runtime/Frameworks")" != ../Frameworks ]]; then
     echo "The runtime Frameworks link is missing or points to the wrong directory." >&2
     exit 1
