@@ -93,6 +93,7 @@ byte modifier_left;
 #define MAC_CELL_TOP_ANCHOR    (-63)
 #define MAC_FLOOR_TOP_ANCHOR   (-4)
 #define MAC_FLOOR_BOTTOM_ANCHOR (-1)
+#define MAC_ACTOR_FLOOR_DY     (2 * (MAC_FLOOR_TOP_ANCHOR + 1))
 
 /* v11.9: native climb redraws need the same midtable floor occlusion
  * semantics as the original renderer. */
@@ -2387,10 +2388,10 @@ void draw_mid(int index) {
 		 * trousers enter the top plane and the foot can emerge below the
 		 * front lip. Keep this render-
 		 * only correction out of Char/Kid, clipping and collision coordinates.
-		 * Earlier hanging poses and the standing/crouching poses keep their
-		 * existing anchors. Applying it by body resource also covers mirroring. */
+		 * These four poses bypass the ordinary actor offset below. Applying
+		 * it by body resource also covers mirroring. */
 		if (chtab_id == id_chtab_2_kid && image_id >= 151 && image_id <= 154) {
-			physical_y += (1 + MAC_FLOOR_TOP_ANCHOR) * 2;
+			physical_y += MAC_ACTOR_FLOOR_DY;
 		}
 
 		if (blit_flip && chtab_id == id_chtab_2_kid && Kid.direction == dir_0_right &&
@@ -3136,8 +3137,10 @@ void draw_objtable_item(int index) {
 				add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_mac_shadow, 1, &objtable[index]);
 				break;
 			}
-			add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_2_or, 1);
-			add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl + 1, obj_y, blitters_3_xor, 1);
+			/* Both halves of the Sands silhouette share the body's floor offset. */
+			const objtable_type* source = uses_mac_native_full() ? &objtable[index] : NULL;
+			add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_2_or, 1, source);
+			add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl + 1, obj_y, blitters_3_xor, 1, source);
 		break;
 		case 0x80: // loose floor
 			obj_direction = dir_FF_left;
@@ -3238,6 +3241,27 @@ static int kid_contact_tile(int col) {
 	return resolve_tile_appearance(&tile, &modifier);
 }
 
+/* The native walking surface is three logical rows above DOS. Translate
+ * the whole trajectory, including takeoff and landing, in physical pixels.
+ * Char is still the owner when submitting the blade and hurt splash. */
+static int actor_floor_dy(void) {
+	if (is_cutscene || !uses_mac_native_full() || !Char.room ||
+	    (Char.charid != charid_0_kid && Char.charid != charid_1_shadow &&
+	     Char.charid != charid_2_guard && Char.charid != charid_4_skeleton)) return 0;
+
+	const int frame = Char.frame;
+	/* Grips and pull-up masks use their own ledge anchors. Traps and
+	 * stairs are registered to the scenery. Skeletons reuse 177/178
+	 * for standing up from the floor. */
+	if ((frame == frame_79_jumphang && Char.action == actions_2_hang_climb) ||
+	    frame == frame_80_jumphang ||
+	    (frame >= frame_87_hanging_1 && frame <= frame_99_hanging_13) ||
+	    (frame >= frame_135_climbing_1 && frame <= frame_144_climbing_10) ||
+	    ((frame == frame_177_spiked || frame == frame_178_chomped) && Char.charid != charid_4_skeleton) ||
+	    (frame >= frame_217_exit_stairs_1 && frame <= frame_228_exit_stairs_12)) return 0;
+	return MAC_ACTOR_FLOOR_DY;
+}
+
 static void register_kid_contacts(objtable_type* body) {
 	if (body->chtab_id != id_chtab_2_kid || Char.charid != charid_0_kid ||
 	    is_cutscene || !Char.room || Char.room > 24 || Char.curr_row < 0 || Char.curr_row > 2) return;
@@ -3247,7 +3271,12 @@ static void register_kid_contacts(objtable_type* body) {
 
 	const int frame = Char.frame;
 	const int forward = Char.direction == dir_0_right ? 1 : -1;
-	const int floor_dy = 2 * (MAC_FLOOR_TOP_ANCHOR + 1);
+	const int floor_dy = MAC_ACTOR_FLOOR_DY;
+	/* KID496 lands a pixel below the planted sole in 83..85. */
+	if (native && frame == frame_82_hangdrop_2 && obj_y == y_land[Char.curr_row + 1]) {
+		--body->render_dy;
+		return;
+	}
 	const int swinging = frame >= frame_87_hanging_1 && frame <= frame_99_hanging_13;
 	const int reaching = frame == frame_79_jumphang && Char.action == actions_2_hang_climb;
 	/* Bridge the nine-pixel grip lift to the original frame 138 anchor.
@@ -3305,10 +3334,7 @@ static void register_kid_contacts(objtable_type* body) {
 	 * existing clip already hides the Prince at full contact. */
 	if (right == tiles_20_wall) return;
 
-	/* The diagonal recedes two screen pixels for each row. Restoring
-	 * the native floor baseline therefore corrects a 12px apparent X
-	 * error on BOTH facings. Ease out over the rest of the half-tile. */
-	if (native) body->render_dy = MAX(floor_dy, 2 * (distance - TILE_MIDX));
+	/* Only horizontal boot placement depends on distance to the edge. */
 	if (distance > 3) return;
 	int dx = 0;
 	if (wall) {
@@ -3388,7 +3414,8 @@ void add_objtable(byte obj_type) {
 	entry_addr->chtab_id = obj_chtab;
 	entry_addr->id = obj_id;
 	entry_addr->direction = obj_direction;
-	entry_addr->render_dx = entry_addr->render_dy = 0;
+	entry_addr->render_dx = 0;
+	entry_addr->render_dy = obj_type <= 5 ? actor_floor_dy() : 0;
 	if (obj_type == 0) {
 		register_kid_contacts(entry_addr);
 		/* Sands KID537 ends two physical pixels above both neighbors.

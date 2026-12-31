@@ -1,20 +1,24 @@
-/* Issue #4. Exercise the real movement scripts and room compositor. The
- * Python driver compares visible actor pixels to the same room without Kid. */
+/* Issues #4 and #7. Exercise the real movement scripts and room compositor.
+ * The Python driver compares visible actor pixels to an empty room. */
 #include "common.h"
 #include <assert.h>
 
-enum scene { LEDGE, DROP, WALL, FLAT };
+enum scene { LEDGE, DROP, WALL, FLAT, GAP };
 static int left;
 static int check_motion;
 
-static void capture(const char* tag) {
+static void capture_frame(const char* tag, int frame) {
 	char_type saved = Kid;
 	redraw_screen(0);
 	assert(memcmp(&Kid, &saved, sizeof(Kid)) == 0);
 	char path[512];
-	snprintf(path, sizeof(path), "%s/%s-%d-%d.png", getenv("CONTACT_DIR"), tag, left, saved.frame);
+	snprintf(path, sizeof(path), "%s/%s-%d-%d.png", getenv("CONTACT_DIR"), tag, left, frame);
 	assert(IMG_SavePNG(offscreen_surface, path) == 0);
 	Char = Kid;
+}
+
+static void capture(const char* tag) {
+	capture_frame(tag, Kid.frame);
 }
 
 static void setup(enum scene scene) {
@@ -24,7 +28,9 @@ static void setup(enum scene scene) {
 	memset(level.roomlinks, 0, sizeof(level.roomlinks));
 	for (int col = 0; col < 10; ++col) {
 		int ahead = left ? col < 5 : col >= 5;
-		if (scene == LEDGE) {
+		if (scene == GAP) {
+			level.fg[col + (ahead ? 0 : 10)] = tiles_1_floor;
+		} else if (scene == LEDGE) {
 			if (ahead) level.fg[col] = tiles_1_floor;
 		} else if (!ahead || scene == FLAT) {
 			level.fg[col + 10] = tiles_1_floor;
@@ -79,11 +85,49 @@ static void sequence(const char* tag, int steps) {
 	}
 }
 
+/* Issue #7. Compare each stance against the same empty room, including
+ * the guard's wider stance and the last pose of an ordinary collapse. */
+static void check_ground(void) {
+	const int frames[] = {158, 166, 185};
+	setup(FLAT);
+	memset(level.fg, tiles_1_floor, 30);
+	Kid.room = 0;
+	capture_frame("bare", 0);
+	for (int row = 0; row < 3; ++row) {
+		char tag[32];
+		snprintf(tag, sizeof(tag), "floor%d", row);
+		Kid.curr_row = row;
+		Kid.y = y_land[row + 1];
+		Kid.room = 1;
+		Kid.frame = frame_15_stand;
+		capture(tag);
+		Kid.room = 0;
+		for (int i = 0; i < COUNT(frames); ++i) {
+			Guard = (char_type){.room=1, .x=135, .y=y_land[row + 1], .curr_row=row,
+				.curr_col=5, .frame=frames[i], .direction=Kid.direction, .charid=charid_2_guard,
+				.alive=frames[i] == frame_185_dead ? 1 : -1};
+			char_type saved = Guard;
+			capture_frame(tag, Guard.frame);
+			assert(!memcmp(&Guard, &saved, sizeof(Guard)));
+		}
+		Guard.direction = dir_56_none;
+	}
+}
+
 void __wrap_check_quick_op(void) {
 	assert(!strcmp(graphics_pack_name, getenv("CONTACT_PACK")));
 	random_seed = 2468;
 	check_motion = getenv("CONTACT_MOTION") != NULL;
+	dynamic_character_shadows = 0;
 	for (left = 0; left < 2; ++left) {
+		check_ground();
+		setup(GAP);
+		check_jump_up();
+		sequence("gap", 14);
+		setup(FLAT);
+		seqtbl_offset_char(seq_28_jump_up_with_nothing_above);
+		sequence("up", 24);
+
 		setup(LEDGE);
 		check_jump_up();
 		sequence("grab", 35);

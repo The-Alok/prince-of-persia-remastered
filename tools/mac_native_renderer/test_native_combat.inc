@@ -52,7 +52,8 @@ static void combat_compare(combat_case* c,SDL_Surface* reference,const char* lab
 	SDL_Surface* expected=SDL_ConvertSurfaceFormat(reference,SDL_PIXELFORMAT_ARGB8888,0);
 	assert(expected);
 	SDL_FillRect(expected,NULL,SDL_MapRGB(expected->format,27,23,51));
-	SDL_Rect pos={shift*2,dy*2,0,0}; assert(SDL_BlitSurface(reference,NULL,expected,&pos)==0);
+	/* Translate the complete Mac reference, preserving all body-to-hilt offsets. */
+	SDL_Rect pos={shift*2,dy*2-6,0,0}; assert(SDL_BlitSurface(reference,NULL,expected,&pos)==0);
 	int equal=combat_same(expected,offscreen_surface); combat_check(equal,label);
 	if (Char.x==114 && Char.y==168) {
 		char name[120]; snprintf(name,sizeof(name),"combat-%s-%03d-%s",combat_folders[c->family],c->frame,c->right?"right":"left");
@@ -112,7 +113,7 @@ void check_native_combat(const char* output) {
 		SDL_Surface* reference=combat_reference(c);
 		for (unsigned p=0;p<sizeof(positions)/sizeof(*positions);++p) {
 			Char=(char_type){0}; Char.charid=c->family==0?charid_0_kid:c->family==5?charid_4_skeleton:charid_2_guard;
-			Char.frame=c->frame; Char.x=positions[p]; Char.y=168;
+			Char.frame=c->frame; Char.x=positions[p]; Char.y=168; Char.room=1;
 			Char.direction=c->right?dir_0_right:dir_FF_left; Char.alive=-1; Char.sword=sword_2_drawn;
 			char label[120]; snprintf(label,sizeof(label),"%s frame%d %s x%d",combat_folders[c->family],c->frame,c->right?"right":"left",Char.x);
 			combat_compare(c,reference,label);

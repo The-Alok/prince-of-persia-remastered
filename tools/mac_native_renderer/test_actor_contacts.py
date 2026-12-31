@@ -45,7 +45,8 @@ def actor(folder, tag, left, frame):
             return im.convert('RGB').crop((230, 64, 450, 260))
 
     scene = {'grab': 0, 'climb': 0, 'descend': 0, 'wall': 2, 'turn': 2, 'flat': 3,
-             'pivot': 3, 'careful': 3, 'stoop': 3, 'hop': 3, 'rise': 3}.get(tag.removesuffix('-sword'), 1)
+             'pivot': 3, 'careful': 3, 'stoop': 3, 'hop': 3, 'rise': 3, 'up': 3,
+             'gap': 4}.get(tag.removesuffix('-sword'), 1)
     return ImageChops.difference(read(tag, frame), read('empty', scene))
 
 
@@ -99,7 +100,21 @@ def check_climb(check, pack, suffix=''):
             assert bounds(im, 85, 98), (pack, tag, frame, 'missing torso')
 
 
-def check_sands_motion(check, left):
+def check_ground(folder, left, sole):
+    # Exercise real room occlusion at all three heights. Use the DOS
+    # silhouette depths relative to the walking surface, including a
+    # prone guard whose body extends eight pixels past the Prince's sole.
+    with Image.open(folder / f'bare-{left}-0.png') as im:
+        empty = im.convert('RGB')
+    for row in range(3):
+        for frame, depth in [(15, 0), (158, 2), (166, 2), (185, 8)]:
+            with Image.open(folder / f'floor{row}-{left}-{frame}.png') as im:
+                box = ImageChops.difference(empty, im.convert('RGB')).getbbox()
+            expected = sole + (row - 1) * 126 + depth
+            assert box and box[3] - 1 == expected, (folder.name, left, row, frame, box, expected)
+
+
+def check_sands_motion(check, left, sole):
     # Follow the top eight physical rows of hair in the actual turn
     # and normal 11-unit step. Include standing at both ends.
     def crown(im):
@@ -111,7 +126,7 @@ def check_sands_motion(check, left):
         last = crown(check('flat', 15))
         for frame in (*frames, 15):
             im = check(tag, frame)
-            assert bounds(im)[3] == 237, (tag, left, frame, 'floating boot')
+            assert bounds(im)[3] == sole, (tag, left, frame, 'floating boot')
             x = crown(im)
             assert abs(x - last) <= 7, (tag, left, frame, 'head jumped', last, x)
             if tag == 'careful':
@@ -128,7 +143,7 @@ def check_sands_motion(check, left):
         for frame in frames:
             for suffix in ('', '-sword'):
                 im = check(tag + suffix, frame)
-                assert bounds(im)[3] == 237, (tag + suffix, left, frame, 'floor contact')
+                assert bounds(im)[3] == sole, (tag + suffix, left, frame, 'floor contact')
 
     # The right lip hides the fingers. Both views show the lower legs.
     centers = []
@@ -157,7 +172,19 @@ def verify(work, motion):
                 return actor(work / pack, tag, left, frame)
 
             if motion and pack == 'sands_time':
-                check_sands_motion(check, left)
+                check_sands_motion(check, left, sole)
+
+            check_ground(work / pack, left, sole)
+            # Check the approach as well as the last stop pose. Both
+            # jump scripts keep the feet on the floor until frame 78.
+            for tag, frames in [('stop', (53, 54, 55, 56, 49, 50, 51, 52, 15)),
+                                ('gap', range(67, 78)), ('up', range(67, 78)),
+                                ('up', range(82 if native else 83, 86))]:
+                for frame in frames:
+                    assert bounds(check(tag, frame))[3] == sole, (pack, left, tag, frame, 'foot drift')
+            if native:
+                for frame in range(145, 150):
+                    assert bounds(check('climb', frame))[3] == sole - 126, (pack, left, frame)
 
             for frame in (79, 80, *range(87, 100), 135, 136):
                 im = check('grab' if frame < 135 else 'climb', frame)
@@ -192,7 +219,7 @@ def verify(work, motion):
                     assert abs((x + u) / 2 - target) <= 3, (pack, left, frame, x, u)
                 if tag == 'edge' or tag == 'jump':
                     assert (u >= 348 if left else x <= 353), (pack, left, tag, frame)
-            assert bounds(check('flat', 15))[3] == 237, (pack, 'flat floor moved')
+            assert bounds(check('flat', 15))[3] == sole, (pack, 'flat floor moved')
             for tag, target in [('wall', 350), ('turn', 356)]:
                 box = bounds(check(tag, 15))
                 if left:

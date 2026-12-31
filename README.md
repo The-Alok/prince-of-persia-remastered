@@ -2,7 +2,7 @@
 
 Play Jordan Mechner’s original adventure with six graphics styles, modern saves and optional assists. This unofficial fan project builds on [SDLPoP](https://github.com/NagyD/SDLPoP).
 
-**[Download v1.1.5](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
+**[Download v1.1.6](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
 
 ![Dungeon and palace scenes cycling through Sands Reimagined, DOS Classic, Macintosh Classic, SNES Crimson, SNES Emerald and SNES Midnight](doc/images/packs.gif)
 
@@ -23,17 +23,17 @@ Play Jordan Mechner’s original adventure with six graphics styles, modern save
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [v1.1.5 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.5/prince-of-persia-remastered-v1.1.5-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [v1.1.5 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.5/prince-of-persia-remastered-v1.1.5-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [v1.1.5 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.5/prince-of-persia-remastered-v1.1.5-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [v1.1.6 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.6/prince-of-persia-remastered-v1.1.6-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [v1.1.6 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.6/prince-of-persia-remastered-v1.1.6-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [v1.1.6 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.6/prince-of-persia-remastered-v1.1.6-macos-arm64.dmg) | Drag the app to Applications |
 
-[v1.1.5 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.5) · [v1.1.5 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.5/SHA256SUMS-v1.1.5.txt)
+[v1.1.6 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.6) · [v1.1.6 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.6/SHA256SUMS-v1.1.6.txt)
 
 ## Graphics packs
 
-**New in v1.1.5** — Macintosh Classic and Sands Reimagined fix right-facing ledge clipping and keep platform edges continuous above chompers. Sands Reimagined adds polished steel jaws and revised movement poses. In all six packs, **Settings → Visuals → Dynamic Character Shadows** adds soft shadows and subtle shading near torches. It replaces the old Torch shadows option and defaults to off.
+**New in v1.1.6** — In Macintosh Classic and Sands Reimagined, the Prince and guards now stand at the correct height on platforms. The Prince keeps his footing when sliding to a ledge, jumping and landing. With **Dynamic Character Shadows** enabled, combat shadows follow the planted boot. These fixes come with the game, so you can keep your installed graphics packs.
 
-**Updating Sands Reimagined** — The ledge, platform and shadow changes come with the game. To get the new artwork, close the game, move `data/res_sands_time.pak` and any backup `data/res_sands_time.pak.disabled` and old `sands-time.ppr` to a safe folder outside the installation, then download Sands Reimagined again. On macOS, these files are under `~/Library/Application Support/PrinceRemastered/`. Keep your existing pack if you prefer its artwork.
+**Updating Sands Reimagined** — If you still use artwork from before v1.1.5 and want the revised movement poses and polished steel chompers, close the game first. Move any existing `data/res_sands_time.pak`, `data/res_sands_time.pak.disabled` and `sands-time.ppr` to a safe folder outside the installation, then download Sands Reimagined again. On macOS, look under `~/Library/Application Support/PrinceRemastered/`.
 
 **DOS Classic** is included and works offline. For another look, open **Graphics Packs**, select a preview, then choose **Download & install → Use this pack**.
 
@@ -82,7 +82,7 @@ Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `li
 
 ## Player guide
 
-The defaults below apply to a fresh installation of v1.1.5. Existing settings may carry over when you upgrade.
+The defaults below apply to a fresh installation of v1.1.6. Existing settings may carry over when you upgrade.
 
 <details>
 <summary>Menus, maps, time trials, achievements and controls</summary>

@@ -2194,7 +2194,7 @@ void add_sword_to_objtable() {
 	if(grip && objtable_count>0 && objtable_count<=50) {
 		objtable_type* weapon=&objtable[objtable_count-1];
 		weapon->render_dx=Char.direction==dir_0_right ? -grip_dx : grip_dx;
-		weapon->render_dy=grip_dy;
+		weapon->render_dy+=grip_dy;
 	}
 }
 

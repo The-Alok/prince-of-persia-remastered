@@ -17,7 +17,7 @@ static int shadow_tile(int col, int row) {
 // Read the lowest occupied band of the submitted body. This follows the
 // pose through turns, crouches and sword stances without including a
 // separate weapon, a reflected actor or the shadow prince's XOR sprites.
-static bool shadow_feet(const objtable_type *body, int *center, int *width) {
+static bool shadow_feet(const objtable_type *body, int *center, int *width, int *sole_y) {
 	SDL_Surface *image = get_image(body->chtab_id, body->id);
 	if (!image || image->format->BytesPerPixel != 1) return false;
 	bool native = is_native_resolution_image(image);
@@ -42,6 +42,7 @@ static bool shadow_feet(const objtable_type *body, int *center, int *width) {
 	if (body->direction == dir_0_right) offset = -offset - (native ? 0 : 2);
 	*center = anchor + offset + body->render_dx;
 	*width = (right - left + 1) * scale;
+	if (native && sole_y) *sole_y = 2 * body->y + body->render_dy - oy + bottom;
 	return true;
 }
 
@@ -201,10 +202,16 @@ static void draw_ground_contact(int index, const char_type *actor) {
 	int row = actor->curr_row;
 	int floor_y = y_land[row + 1] * 2;
 	int rise = floor_y - actor->y * 2;
-	int cx, span;
-	if (rise < -4 || rise >= 72 || !shadow_feet(body, &cx, &span)) return;
-	rise = MAX(0, rise);
 	int cy = floor_y + 1 + body->render_dy;
+	// A grounded fighter plants the forward boot deeper on the floor.
+	// Reuse the body scan for its physical Y. Airborne shadows stay on
+	// the floor even when a falling guard reuses a combat sprite.
+	bool planted = uses_mac_native_full() && rise <= 0 &&
+	               actor->frame >= frame_150_parry && actor->frame <= frame_175_jumpfall_5 &&
+	               actor->action != actions_3_in_midair && actor->action != actions_4_in_freefall;
+	int cx, span;
+	if (rise < -4 || rise >= 72 || !shadow_feet(body, &cx, &span, planted ? &cy : NULL)) return;
+	rise = MAX(0, rise);
 	// A split stride in the air should not widen the contact as the
 	// actor rises. Ease toward a compact footprint independent of stance.
 	int radius = MIN(42, 17 + span / 2);
@@ -213,7 +220,7 @@ static void draw_ground_contact(int index, const char_type *actor) {
 	int strength = 46 * (72 - rise) / 72;
 	// The top plane recedes two physical columns per pixel of depth.
 	// Test each sample against its supporting tile, including linked edges.
-	int front = (row + 1) * 126 + (uses_mac_native_full() ? -6 : 0);
+	int front = (row + 1) * 126 + (uses_mac_native_full() ? MAC_ACTOR_FLOOR_DY : 0);
 	int support = cx - 2 * (front - cy);
 	if (support < -64 || support >= 640) return;
 	byte tiles[11];

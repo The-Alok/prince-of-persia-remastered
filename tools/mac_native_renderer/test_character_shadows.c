@@ -87,7 +87,7 @@ static int compare(const char *name, bool guard) {
 
 // Measure the footprint of a single actor without any presentation effects.
 // The room is identical within each pair, including Sands floor reflections.
-typedef struct { int left, right, shaded, loss; } shadow_bounds;
+typedef struct { int left, right, top, bottom, shaded, loss; } shadow_bounds;
 
 static shadow_bounds measure_cast(void) {
 	SDL_Surface *s = offscreen_surface;
@@ -105,7 +105,7 @@ static shadow_bounds measure_cast(void) {
 	assert(random_seed == seed && !memcmp(&map, &level, sizeof(map)));
 	assert(!memcmp(&kid, &Kid, sizeof(Kid)) && !memcmp(&enemy, &Guard, sizeof(Guard)));
 	SDL_Surface *mask = body_mask();
-	shadow_bounds bounds = {.left=640, .right=-1};
+	shadow_bounds bounds = {.left=640, .right=-1, .top=s->h, .bottom=-1};
 	for (int y = 0; y < s->h; ++y) for (int x = 0; x < s->w; ++x) {
 		int i = s->pitch*y + x*3;
 		byte *a = clean + i, *b = (byte *)s->pixels + i;
@@ -122,6 +122,8 @@ static shadow_bounds measure_cast(void) {
 		for (int c = 0; c < 3; ++c) assert(b[c] <= a[c] && b[c] >= a[c]*.80);
 		bounds.left = MIN(bounds.left, x);
 		bounds.right = MAX(bounds.right, x);
+		bounds.top = MIN(bounds.top, y);
+		bounds.bottom = MAX(bounds.bottom, y);
 	}
 	SDL_FreeSurface(mask);
 	free(clean);
@@ -192,6 +194,62 @@ static void check_direction(bool guard) {
 	load_room_links();
 }
 
+/* The front boot of a fighting stance is nearer the floor front than
+ * the unarmed boot. Check the rendered shadow independently of SHPD. */
+static void check_combat(bool guard) {
+	char_type kid = Kid, enemy = Guard;
+	level_type map = level;
+	char_type *fighter = guard ? &Guard : &Kid;
+	if (guard) Kid.room = 0;
+	else Guard.direction = dir_56_none;
+	fighter->x = 132;
+	fighter->curr_col = 5;
+	fighter->sword = sword_2_drawn;
+	SDL_Surface *s = offscreen_surface;
+	size_t size = s->h * s->pitch;
+	byte *clean = malloc(size);
+	assert(clean);
+	for (int left = 0; left < 2; ++left) {
+		fighter->direction = left ? dir_FF_left : dir_0_right;
+		memset(level.fg + 10, tiles_1_floor, 10);
+		const int poses[] = {150, 154, 158, 172};
+		for (int i = 0; i < COUNT(poses); ++i) {
+			fighter->frame = poses[i];
+			shadow_bounds contact = measure_cast();
+			int sole = guard ? 233 : (poses[i] == 172 ? 231 : 235);
+			assert(abs(contact.top + contact.bottom - 2 * sole) <= 1);
+		}
+
+		/* A hit inserts a splash between the body and blade. It must
+		 * leave the projected blade intact and disappear on the next
+		 * incremental redraw, without moving either gameplay actor. */
+		level.fg[left ? 15 : 13] = tiles_19_torch;
+		fighter->frame = frame_158_stand_with_sword;
+		char_type before = *fighter;
+		redraw_screen(0);
+		assert(objtable_count == 2 && objtable[1].obj_type == 3);
+		objtable_type blade = objtable[1];
+		memcpy(clean, s->pixels, size);
+		if (guard) guardhp_delta = -1; else hitp_delta = -1;
+		redraw_screen(0);
+		assert(objtable_count == 3 && objtable[1].obj_type == 5 && objtable[2].obj_type == 3);
+		assert(objtable[1].render_dy == -6 && objtable[0].render_dy == -6);
+		assert(objtable[2].id == blade.id && objtable[2].render_dx == blade.render_dx &&
+		       objtable[2].render_dy == blade.render_dy);
+		assert(memcmp(clean, s->pixels, size));
+		assert(!memcmp(clean + 224 * s->pitch, (byte *)s->pixels + 224 * s->pitch, 22 * s->pitch));
+		hitp_delta = guardhp_delta = 0;
+		memset(table_counts, 0, sizeof(table_counts));
+		draw_moving();
+		draw_tables();
+		assert(!memcmp(clean, s->pixels, size) && !memcmp(&before, fighter, sizeof(before)));
+	}
+	free(clean);
+	Kid = kid;
+	Guard = enemy;
+	level = map;
+}
+
 void __wrap_check_quick_op(void) {
 	setbuf(stdout, NULL);
 	for (int palace = 0; palace <= 1; ++palace) {
@@ -211,6 +269,11 @@ void __wrap_check_quick_op(void) {
 		                  .frame=15, .direction=dir_0_right, .alive=-1};
 		Guard = (char_type){.room=1, .x=147, .y=y_land[2], .curr_row=1, .curr_col=6,
 		                    .frame=158, .direction=dir_FF_left, .alive=-1, .charid=charid_2_guard};
+		if (uses_mac_native_full()) {
+			check_combat(false);
+			check_combat(true);
+			puts("PASS: combat contact, hit splash, blade shadow and recovery in both directions");
+		}
 		check_direction(false);
 		int standing = compare("standing", true);
 		assert(standing > 30);
