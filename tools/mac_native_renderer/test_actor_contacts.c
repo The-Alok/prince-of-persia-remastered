@@ -5,6 +5,7 @@
 
 enum scene { LEDGE, DROP, WALL, FLAT };
 static int left;
+static int check_motion;
 
 static void capture(const char* tag) {
 	char_type saved = Kid;
@@ -56,6 +57,19 @@ static void pose(const char* tag) {
 	Kid = Char;
 	printf("pose %s %d %d %d %d %d %d\n", tag, left, Kid.frame, Kid.x, Kid.y, Kid.direction, Kid.action);
 	capture(tag);
+	if (check_motion && uses_sands_time() && (!strcmp(tag, "stoop") ||
+	    !strcmp(tag, "hop") || !strcmp(tag, "rise"))) {
+		char armed[32];
+		snprintf(armed, sizeof(armed), "%s-sword", tag);
+		have_sword = -1;
+		capture(armed);
+		have_sword = 0;
+	}
+	if (uses_sands_time() && !left && Kid.frame >= 137 && Kid.frame <= 144) {
+		have_sword = -1;
+		capture(!strcmp(tag, "descend") ? "descend-sword" : "climb-sword");
+		have_sword = 0;
+	}
 }
 
 static void sequence(const char* tag, int steps) {
@@ -68,12 +82,16 @@ static void sequence(const char* tag, int steps) {
 void __wrap_check_quick_op(void) {
 	assert(!strcmp(graphics_pack_name, getenv("CONTACT_PACK")));
 	random_seed = 2468;
+	check_motion = getenv("CONTACT_MOTION") != NULL;
 	for (left = 0; left < 2; ++left) {
 		setup(LEDGE);
 		check_jump_up();
 		sequence("grab", 35);
 		seqtbl_offset_char(seq_10_climb_up);
-		sequence("climb", 15);
+		sequence("climb", 18); // finish standing before the Down input
+		control_forward = 0;
+		down_pressed();
+		sequence("descend", 10);
 
 		setup(DROP);
 		pose("edge");
@@ -100,6 +118,20 @@ void __wrap_check_quick_op(void) {
 		sequence("turn", 9);
 		setup(FLAT);
 		pose("flat");
+		if (check_motion) {
+			seqtbl_offset_char(seq_5_turn);
+			sequence("pivot", 9);
+			setup(FLAT);
+			seqtbl_offset_char(seq_39_safe_step_11);
+			sequence("careful", 13);
+			setup(FLAT);
+			seqtbl_offset_char(seq_50_crouch);
+			sequence("stoop", 3);
+			seqtbl_offset_char(seq_79_crouch_hop);
+			sequence("hop", 5);
+			seqtbl_offset_char(seq_49_stand_up_from_crouch);
+			sequence("rise", 11);
+		}
 	}
 	exit(0);
 }

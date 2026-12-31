@@ -449,9 +449,9 @@ void redraw_room(void);
 void load_room_links(void);
 void draw_room(void);
 void draw_tile(void);
-void draw_tile_aboveroom(void);
+void draw_tile_aboveroom(word visible_room);
 void redraw_needed(short tilepos);
-void redraw_needed_above(int column);
+void redraw_needed_above(int column, word visible_room);
 int resolve_tile_appearance(byte *tile, byte *modifier);
 int get_tile_to_draw(int room, int column, int row, byte* ptr_tile, byte* ptr_modifier, byte tile_room0);
 void load_curr_and_left_tile(void);
@@ -745,13 +745,11 @@ void key_press_while_replaying(int* key_ptr);
 
 // lighting.c
 #ifdef USE_LIGHTING
-void init_lighting(void);
+int room_torch_frame(int row, int col, SDL_Point *center);
 void advance_room_particles(void);
 int room_drip_impact(void);
 bool compose_room_preview(SDL_Surface *source, SDL_Surface *dest, Uint32 ticks);
 bool compose_room_lighting(SDL_Surface *source, SDL_Surface *dest);
-void redraw_lighting(void);
-void update_lighting(const rect_type* source_rect_ptr);
 #endif
 
 // screenshot.c

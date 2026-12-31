@@ -391,6 +391,69 @@ static void check_above_fronts(const char* env) {
 	}
 }
 
+/* The platform must cover both halves of a top-row chomper. Compose
+ * the expected six rows independently over the same blade under a gap.
+ * The native plate and loose-floor fronts have transparent pixels. */
+static void check_chomper_above(const char *env) {
+	const struct { byte tile, modifier, front; } cases[] = {
+		{tiles_1_floor, 0, 0x2B}, {tiles_10_potion, 0, 0x2B},
+		{tiles_15_opener, 0, 0x95}, {tiles_11_loose, 1, 0x49}
+	};
+	setup_floor(tiles_18_chomper, tiles_1_floor, 0, 4);
+	for (int pose = 1; pose <= 5; ++pose) {
+		level.bg[4] = pose;
+		level.roomlinks[0].up = 2;
+		level.roomlinks[1].down = 1;
+		level.fg[54] = tiles_0_empty;
+		level.bg[54] = 0;
+		load_room_links();
+		render_full_floor();
+		SDL_Surface *s = offscreen_surface;
+		SDL_Surface *bare = SDL_ConvertSurface(s, s->format, 0);
+		assert(bare);
+		for (int i = 0; i < COUNT(cases); ++i) {
+			// Exercise a synthetic level edge and a one-way link too.
+			level.roomlinks[0].up = i == 0 ? 0 : 2;
+			level.roomlinks[1].down = i == 1 ? 0 : 1;
+			level.fg[54] = cases[i].tile;
+			level.bg[54] = cases[i].modifier;
+			load_room_links();
+			render_full_floor();
+
+			SDL_Surface *expected = SDL_ConvertSurface(bare, bare->format, 0);
+			image_type *front = get_image(id_chtab_6_environment, cases[i].front - 1);
+			short ox, oy;
+			assert(expected && front && get_native_image_origin(front, &ox, &oy));
+			SDL_Surface *saved = current_target_surface;
+			current_target_surface = expected;
+			draw_native_image_physical(front, 4 * 64 - ox, 4 - oy);
+			current_target_surface = saved;
+			int width = 64 * s->format->BytesPerPixel;
+			char label[100];
+			snprintf(label, sizeof(label), "%s-chomper-front%d-pose%d", env, i, pose);
+			for (int y = 0; y < 6; ++y) {
+				++checks;
+				if (memcmp((byte *)s->pixels + y * s->pitch + 4 * width,
+				           (byte *)expected->pixels + y * expected->pitch + 4 * width, width)) {
+					if (!failures) printf("FLOOR FAIL %s row %d\n", label, y);
+					++failures;
+				}
+			}
+			SDL_FreeSurface(expected);
+			redraw_frames_fore[4] = 1;
+			render_floor_changes();
+			compare_floor(label);
+			redraw_frames_above[4] = 1;
+			render_floor_changes();
+			compare_floor(label);
+			set_redraw_full(4, 1);
+			render_floor_changes();
+			compare_floor(label);
+		}
+		SDL_FreeSurface(bare);
+	}
+}
+
 void check_interactive_floors(const char* output) {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	audit_output = output;
@@ -404,6 +467,7 @@ void check_interactive_floors(const char* output) {
 		check_floor_seams(env);
 		check_boundaries(env);
 		check_above_fronts(env);
+		check_chomper_above(env);
 	}
 	printf("FLOOR AUDIT: %d checks, %d failures\n", checks, failures);
 	assert(failures == 0);

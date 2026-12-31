@@ -253,7 +253,7 @@ static int global_ini_callback(const char *section, const char *name, const char
 		}
 #endif
 #ifdef USE_LIGHTING
-		process_boolean("enable_lighting", &enable_lighting);
+		process_boolean("dynamic_character_shadows", &dynamic_character_shadows);
 		process_boolean("warm_torchlight", &warm_torchlight);
 		process_boolean("ambient_lighting", &ambient_lighting);
 		process_boolean("dust_and_embers", &dust_and_embers);
@@ -523,7 +523,7 @@ void set_options_to_default() {
 	enable_quicksave_penalty = 1;
 	enable_replay = 1;
 #ifdef USE_LIGHTING
-	enable_lighting = 0;
+	dynamic_character_shadows = 0;
 	warm_torchlight = 1;
 	ambient_lighting = 0;
 	dust_and_embers = 1;

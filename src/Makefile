@@ -76,4 +76,5 @@ menu.o: trial_menu.inc
 menu.o: statistics_menu.inc achievement_menu.inc
 menu.o: map_menu.inc
 seg009.o: ambience.inc
+seg008.o: character_shadows.inc
 lighting.o: ambient_lighting.inc room_particles.inc room_weather.inc

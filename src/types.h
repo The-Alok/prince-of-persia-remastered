@@ -126,6 +126,7 @@ typedef struct midtable_type {
 	short physical_w, physical_h;
 	Uint32 fill_rgb;
 	short render_dx, render_dy; /* physical pixels; presentation only */
+	byte shadow_row; /* 1..3 for bodies eligible for torch shading, 0 otherwise */
 } midtable_type;
 
 typedef struct wipetable_type {

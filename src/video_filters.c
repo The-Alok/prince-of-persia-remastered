@@ -49,8 +49,7 @@ void apply_visual_shortcuts(void) {
     refresh_room_visuals((graphics_pack_index + count) % num_available_paks);
 }
 
-// Share the protected F8 redraw with the pause menu. Repainting the current
-// pack is needed when toggling the older, baked-in torch shadows.
+// Share the protected F8 redraw with the pause menu.
 void refresh_room_visuals(byte selected) {
     /* Reload only at this input/frame boundary, never from SDL's event pump.
      * Legacy room redraws reset the crossing timer and clear keyboard input;

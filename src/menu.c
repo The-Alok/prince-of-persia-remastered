@@ -183,7 +183,7 @@ enum setting_ids {
 	SETTING_SCALING_TYPE,
 	SETTING_ENABLE_FADE,
 	SETTING_ENABLE_FLASH,
-	SETTING_ENABLE_LIGHTING,
+	SETTING_CHARACTER_SHADOWS,
 	SETTING_WARM_TORCHLIGHT,
 	SETTING_AMBIENT_LIGHTING,
 	SETTING_DUST_AND_EMBERS,
@@ -440,9 +440,9 @@ setting_type visuals_settings[] = {
 		{.id = SETTING_DRIPS_AND_SUNBEAMS, .style = SETTING_STYLE_TOGGLE, .linked = &drips_and_sunbeams,
 				.text = "Drips and sunbeams",
 				.explanation = "Water drips in dungeons.\nSunbeams through palace windows."},
-		{.id = SETTING_ENABLE_LIGHTING, .style = SETTING_STYLE_TOGGLE, .linked = &enable_lighting,
-				.text = "Torch shadows enabled",
-				.explanation = "Darken those parts of the screen which are not near a torch."},
+		{.id = SETTING_CHARACTER_SHADOWS, .style = SETTING_STYLE_TOGGLE, .linked = &dynamic_character_shadows,
+				.text = "Dynamic Character Shadows",
+				.explanation = "Cast shadows and slightly dim\ncharacters as they pass torches."},
 #endif
 };
 
@@ -1415,13 +1415,9 @@ void turn_setting_on_off(int setting_id, byte new_state, void* linked) {
 			}
 			break;
 #ifdef USE_LIGHTING
-		case SETTING_ENABLE_LIGHTING:
-			enable_lighting = new_state;
-			if (new_state && lighting_mask == NULL) {
-				init_lighting();
-			}
+		case SETTING_CHARACTER_SHADOWS:
+			dynamic_character_shadows = new_state;
 			if (!home && drawn_room && !different_room) refresh_room_visuals(graphics_pack_index);
-			need_full_redraw = 1;
 			break;
 #endif
 		case SETTING_ENABLE_SOUND:
@@ -1602,7 +1598,7 @@ void confirmation_dialog_result(int which_dialog, int button) {
 			rewind_reset();
 			turn_setting_on_off(SETTING_USE_INTEGER_SCALING, use_integer_scaling, NULL);
 #ifdef USE_LIGHTING
-			turn_setting_on_off(SETTING_ENABLE_LIGHTING, enable_lighting, NULL);
+			turn_setting_on_off(SETTING_CHARACTER_SHADOWS, dynamic_character_shadows, NULL);
 #endif
 			apply_aspect_ratio();
 			turn_sound_on_off((is_sound_on != 0) * 15);
@@ -2106,7 +2102,7 @@ void process_ingame_settings_user_managed(SDL_RWops* rw, rw_process_func_type pr
 	process(enable_fade);
 	process(enable_flash);
 #ifdef USE_LIGHTING
-	process(enable_lighting);
+	process(dynamic_character_shadows);
 	process(warm_torchlight);
 	process(ambient_lighting);
 	process(dust_and_embers);

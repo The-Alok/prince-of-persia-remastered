@@ -40,6 +40,13 @@ static const PackDownload standing_sands = {
     "239ea6ee6b35f15d0edc3a8508db76ba9adee13dbfd735860d3a21527d9c913e"
 };
 
+/* Keep offline installs of the published v1.1.4 animation pack working. */
+static const PackDownload motion_sands = {
+    "sands_time", "sands-time.ppr", "76a22ea0fedf/sands-time.ppr", 6784419, 6765219,
+    "76a22ea0fedf055b7a926796f29dcac72e10d0b07fcdc92024287f1ae9053703",
+    "f156cb39bfc74cf20b9450d4845da6a0516d913c81957cfb000b2245a15b9c9a"
+};
+
 /* Earlier development builds used a local Mac-based Sands patch. */
 static const PackDownload legacy_sands = {
     "sands_time", "sands-time.ppr", NULL, 5892863, 6772770,
@@ -123,6 +130,7 @@ void pack_source(PackInstall *job, const char *directory, const char *id) {
             Sint64 size=SDL_RWsize(f);
             if (size==(Sint64)legacy_sands.size) job->download=&legacy_sands;
             else if (size==(Sint64)standing_sands.size) job->download=&standing_sands;
+            else if (size==(Sint64)motion_sands.size) job->download=&motion_sands;
         }
         SDL_RWclose(f);
         job->local=path;

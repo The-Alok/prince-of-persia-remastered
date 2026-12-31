@@ -43,6 +43,8 @@ def main():
                         help='Previous published Sands add-on, retained for older launchers')
     parser.add_argument('--standing-sands', type=Path, default=WORK/'standing-sands-time.ppr',
                         help='Published v1.1.2 and v1.1.3 Sands add-on')
+    parser.add_argument('--motion-sands', type=Path, default=WORK/'motion-sands-time.ppr',
+                        help='Published v1.1.4 Sands add-on')
     args = parser.parse_args()
     base = (ROOT / 'data/res_dos.pak').read_bytes()
     if f'{sha(base)}  data/res_dos.pak' not in (ROOT / 'tools/release/bundled_data.sha256').read_text().splitlines():
@@ -77,6 +79,10 @@ def main():
     if sha(standing) != '7f5281fbb20c28c7b32034b0b16353d3b9fdd5f6cdfcc3529e79e96b371ea161':
         raise SystemExit('Expected the v1.1.2 and v1.1.3 Sands add-on for older launchers.')
     payload['7f5281fbb20c/sands-time.ppr'] = standing
+    motion = args.motion_sands.read_bytes()
+    if sha(motion) != '76a22ea0fedf055b7a926796f29dcac72e10d0b07fcdc92024287f1ae9053703':
+        raise SystemExit('Expected the v1.1.4 Sands add-on for older launchers.')
+    payload['76a22ea0fedf/sands-time.ppr'] = motion
     text = '\n'.join(catalog + ['};', ''])
     if args.update_catalog:
         CATALOG.write_text(text)
@@ -119,7 +125,7 @@ summary{cursor:pointer}code{overflow-wrap:anywhere}small{display:block;margin-to
 <p>In the launcher, open <b>Graphics Packs</b>, choose a pack and select <b>Download &amp; install</b>. Each pack works with the included <b>''' + titles['dos'] + '''</b> pack.</p>
 <p>For offline installation, save a file below beside the launcher. Reopen Graphics Packs, select the matching pack and choose <b>Install local file</b>.</p>
 ''' + '\n'.join(cards) + '''
-<small>Use v1.1.4 or later for the revised Prince animations. If Sands Reimagined is already installed, follow the <a style="display:inline" href="https://github.com/The-Alok/prince-of-persia-remastered#graphics-packs">upgrade instructions</a> to refresh the artwork. Older launchers can still download their original versions.</small>
+<small>Use v1.1.5 or later for the revised Prince poses and polished steel chompers. If Sands Reimagined is already installed, follow the <a style="display:inline" href="https://github.com/The-Alok/prince-of-persia-remastered#graphics-packs">upgrade instructions</a> to refresh the artwork. Older launchers can still download their original versions.</small>
 <small>Unofficial fan project. Original game and Macintosh artwork by the Prince of Persia teams. ''' + titles['mac_prince'] + ' and ' + titles['snes_alt'] + ''' use Maurice Kaltofen’s SNES-PC-set. ''' + titles['snes'] + ''' uses KJ’s SNES Remnants. Artwork remains the property of its respective owners.</small>
 </main>
 </html>

@@ -14,7 +14,7 @@ static const PackDownload downloads[] = {
     {"snes", "snes-3.ppr", "3781d50f448d/snes-3.ppr", 1032008, 1239859,
      "3781d50f448d6f21da3d5f38834d87757d6d518a9848b5b6964b8eb29b6f858c",
      "5ce3a2ce42c0339234f691a2c844b8fb02a123f6fbb4bd8409a8f4b2679cce42"},
-    {"sands_time", "sands-time.ppr", "76a22ea0fedf/sands-time.ppr", 6784419, 6765219,
-     "76a22ea0fedf055b7a926796f29dcac72e10d0b07fcdc92024287f1ae9053703",
-     "f156cb39bfc74cf20b9450d4845da6a0516d913c81957cfb000b2245a15b9c9a"},
+    {"sands_time", "sands-time.ppr", "fac0108b4a7f/sands-time.ppr", 6781649, 6762449,
+     "fac0108b4a7fcc023e538a3898c76112d6ba5ae83f45ebe2cce055f54408c3aa",
+     "48e0c84e1405dc89225f1a83c655101525117154482def79e52cda31d379d899"},
 };

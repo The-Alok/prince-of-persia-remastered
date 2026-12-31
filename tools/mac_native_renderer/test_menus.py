@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ".UUE.DE.l",  # reopen stats from a second process with a Continue slot
         ".E.E:",  # damaged statistics are never overwritten
         ".DE.E.DDDDDLR.xBB.UE.E+",  # environmental audio volume
-        ".DE.DDE.DDDDDDDDLR.tDR.vDLR.wDLR.zBB.UE.E&",  # warm torchlight from Visuals
+        ".DE.DDE.DDDDDDDDLR.tDR.vDLR.wDLR.zDR.BB.UE.E&",  # lighting and character shadows in Visuals
         ".E.E#",  # exploration map
         '.UUE.E.aR.bR.cB.B.UUUE.E?',  # guide from main menu, then F1 in game
         '.E.E^',  # rewind during the real level loop

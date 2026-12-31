@@ -2,7 +2,7 @@
 
 Play Jordan Mechner’s original adventure with six graphics styles, modern saves and optional assists. This unofficial fan project builds on [SDLPoP](https://github.com/NagyD/SDLPoP).
 
-**[Download v1.1.4](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
+**[Download v1.1.5](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
 
 ![Dungeon and palace scenes cycling through Sands Reimagined, DOS Classic, Macintosh Classic, SNES Crimson, SNES Emerald and SNES Midnight](doc/images/packs.gif)
 
@@ -23,17 +23,17 @@ Play Jordan Mechner’s original adventure with six graphics styles, modern save
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [v1.1.4 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.4/prince-of-persia-remastered-v1.1.4-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [v1.1.4 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.4/prince-of-persia-remastered-v1.1.4-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [v1.1.4 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.4/prince-of-persia-remastered-v1.1.4-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [v1.1.5 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.5/prince-of-persia-remastered-v1.1.5-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [v1.1.5 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.5/prince-of-persia-remastered-v1.1.5-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [v1.1.5 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.5/prince-of-persia-remastered-v1.1.5-macos-arm64.dmg) | Drag the app to Applications |
 
-[v1.1.4 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.4) · [v1.1.4 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.4/SHA256SUMS-v1.1.4.txt)
+[v1.1.5 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.5) · [v1.1.5 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.5/SHA256SUMS-v1.1.5.txt)
 
 ## Graphics packs
 
-**New in v1.1.4** — The Prince’s hands and feet line up more closely with ledges, walls and running jumps across the five optional packs. Sands Reimagined also revises his head and body proportions in motion, including combat and sword-carrying poses.
+**New in v1.1.5** — Macintosh Classic and Sands Reimagined fix right-facing ledge clipping and keep platform edges continuous above chompers. Sands Reimagined adds polished steel jaws and revised movement poses. In all six packs, **Settings → Visuals → Dynamic Character Shadows** adds soft shadows and subtle shading near torches. It replaces the old Torch shadows option and defaults to off.
 
-**Updating Sands Reimagined** — The placement fixes come with the game. To get the new artwork, close the game, move `data/res_sands_time.pak` and any backup `data/res_sands_time.pak.disabled` and old `sands-time.ppr` to a safe folder outside the installation, then download Sands Reimagined again. On macOS, these files are under `~/Library/Application Support/PrinceRemastered/`. Keep your existing pack if you prefer its artwork.
+**Updating Sands Reimagined** — The ledge, platform and shadow changes come with the game. To get the new artwork, close the game, move `data/res_sands_time.pak` and any backup `data/res_sands_time.pak.disabled` and old `sands-time.ppr` to a safe folder outside the installation, then download Sands Reimagined again. On macOS, these files are under `~/Library/Application Support/PrinceRemastered/`. Keep your existing pack if you prefer its artwork.
 
 **DOS Classic** is included and works offline. For another look, open **Graphics Packs**, select a preview, then choose **Download & install → Use this pack**.
 
@@ -82,7 +82,7 @@ Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `li
 
 ## Player guide
 
-The defaults below apply to a fresh installation of v1.1.4. Existing settings may carry over when you upgrade.
+The defaults below apply to a fresh installation of v1.1.5. Existing settings may carry over when you upgrade.
 
 <details>
 <summary>Menus, maps, time trials, achievements and controls</summary>
@@ -207,14 +207,15 @@ Try Medium with headphones in the first room. The torches crackle on the left an
 
 ### Room lighting and particles
 
-Open **Settings → Visuals** to adjust the effects independently. Warm torchlight, dust and embers, drips and sunbeams, fading and flashing default to on. Ambient lighting and torch shadows default to off.
+Open **Settings → Visuals** to adjust the effects independently. Warm torchlight, dust and embers, drips and sunbeams, fading and flashing default to on. Ambient lighting and Dynamic Character Shadows default to off.
 
 - **Ambient lighting** adds cool dungeon shadows under platforms and along walls, with warmer daylight in palace rooms. Shadows update when loose floors fall.
+- **Dynamic Character Shadows** adds soft shadows under the Prince and guards. Up to two nearby torches on the same floor cast faint shadows that change direction as characters pass. The Prince and guards briefly darken as they pass in front of a flame. Shadows fade during jumps and stop at ledges. This option works independently of Warm torchlight.
 - **Warm torchlight** adds a soft amber glow around visible torches. Combine it with Ambient lighting to soften nearby shadows.
 - **Dust and embers** adds drifting dust in open spaces and small sparks rising from lit torches. The pause preview animates particles on its own clock. Try the two torches in the first room of Level 1.
 - **Drips and sunbeams** adds occasional drops below dungeon ceilings and soft shafts of sunlight through palace windows. Watch the lower right of the first room in Level 1 for a splash, or the two windows in Level 4 for sunlight.
 
-For a steady glow, turn **Flashing enabled** off. The original flame animation continues. **Torch shadows enabled** separately darkens areas away from torches. Leave it off to preserve the original brightness elsewhere.
+For a steady glow, turn **Flashing enabled** off. The original flame animation continues.
 
 </details>
 

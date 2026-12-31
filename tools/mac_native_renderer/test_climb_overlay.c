@@ -44,7 +44,7 @@ static Uint32 read_rgb(SDL_Surface* surface, int x, int y) {
 }
 
 static void check_mask_edge(midtable_type* overlay, image_type* mask, image_type* base,
-                            short mx, short my, short bx, short by, int first_row) {
+                            short mx, short my, short bx, short by, int first_row, int width) {
 	const Uint32 background = 0xAA11CC;
 	current_target_surface = offscreen_surface;
 	set_clip_rect(&rect_top);
@@ -56,9 +56,11 @@ static void check_mask_edge(midtable_type* overlay, image_type* mask, image_type
 	assert(memcmp(&before, &after, sizeof(before)) == 0);
 	int x = overlay->physical_x + mask->w;
 	for (int y = 0; y < mask->h; ++y) {
-		assert(read_rgb(offscreen_surface, x, overlay->physical_y + y) ==
-		       (y < first_row ? background : read_rgb(base, mask->w + bx - mx, y + by - my)));
-		assert(read_rgb(offscreen_surface, x + 1, overlay->physical_y + y) == background);
+		for (int i = 0; i < width; ++i) {
+			assert(read_rgb(offscreen_surface, x + i, overlay->physical_y + y) ==
+			       (y < first_row ? background : read_rgb(base, mask->w + bx - mx + i, y + by - my)));
+		}
+		assert(read_rgb(offscreen_surface, x + width, overlay->physical_y + y) == background);
 	}
 }
 
@@ -145,16 +147,27 @@ static void check_climb_masks(void) {
 					assert(get_native_image_origin(get_image(id_chtab_6_environment,
 					       midtable[1].id), &fx, &fy));
 					assert(midtable[1].physical_y == draw_main_y * 2 - fy);
-					if ((frame >= 138 && frame <= 141) || frame == 144) {
-						check_mask_edge(overlay, mask, base, mx, my, bx, by, frame == 138 ? 4 : 0);
+					/* First untouched physical column from the exposed edge.
+					 * Zero extra width also tests the unmodified masks. */
+					static const int sands_end[] = {39,35,36,40,48,43,27,27};
+					static const int mac_end[] = {36,35,34,34,42,39,26,24};
+					const int sands_right = uses_sands_time() && !facing;
+					int end = (sands_right ? sands_end : mac_end)[frame-137];
+					int first = frame == 138 ? 4 : 0;
+					if (!facing && frame == 137) {
+						first = sands_right ? 7 : 8;
+						if (!sands_right) end = 37;
 					}
+					if (sands_right && frame == 138) first = 9;
+					if (!facing && !sands_right && frame == 139) first = 6;
+					check_mask_edge(overlay, mask, base, mx, my, bx, by, first, end - mask->w);
 					++cases;
 				}
 			}
 		}
 	}
 	printf("PASS: %d climb overlay cases (8 frames, 4 tile types, 3 rows, both directions)\n", cases);
-	puts("PASS: 120 one-pixel mask-edge renders; elbow pixels, floor texture and clip bounds preserved");
+	puts("PASS: 192 mask-edge renders; elbow pixels, floor texture and clip bounds preserved");
 }
 
 static void capture_pose(int frame, const char* folder, int fresh_room) {
@@ -192,11 +205,17 @@ static void capture_pose(int frame, const char* folder, int fresh_room) {
 	memset(table_counts, 0, sizeof(table_counts));
 	draw_moving();
 	__real_draw_tables();
-	if (frame == 138 || frame == 144) {
+	if ((frame == 138 || frame == 144) && level.fg[3] == tiles_1_floor) {
 		image_type* base = get_image(id_chtab_6_environment, 0x29 - 1);
 		int x = frame == 138 ? 226 : 215;
 		int top = frame == 138 ? 107 : 112;
 		int bottom = frame == 138 ? 109 : 112;
+		if (frame == 138 && uses_sands_time()) {
+			for (int y = top; y <= bottom; ++y)
+				assert(read_rgb(offscreen_surface, x, y) != read_rgb(base, x - 192, y - 94));
+			top = 112;
+			bottom = 114;
+		}
 		for (int y = top; y <= bottom; ++y) {
 			assert(read_rgb(offscreen_surface, x, y) == read_rgb(base, x - 192, y - 94));
 		}
@@ -231,7 +250,7 @@ static void check_sequence(const char* folder) {
 	}
 	for (int frame = 135; frame <= 149; ++frame) {
 		capture_pose(frame, NULL, frame == 135);
-		if (frame >= 138 && frame <= 146) {
+		if (frame >= 137 && frame <= 146) {
 			for (int i = 0; i < 26; ++i) {
 				int x, y;
 				probe_location(i, &x, &y);
@@ -239,7 +258,54 @@ static void check_sequence(const char* folder) {
 			}
 		}
 	}
-	puts("PASS: consecutive climb frames 138..146 match clean renders at all four outline probes");
+	puts("PASS: consecutive climb frames 137..146 match clean renders at all four outline probes");
+}
+
+/* A plain-stone overlay would erase special floor artwork. Compare
+ * the exposed surface and lip with the same room before the actor. */
+static void check_special_ledges(void) {
+	const byte tiles[] = {tiles_2_spike, tiles_4_gate, tiles_6_closer, tiles_7_doortop_with_floor,
+	                      tiles_11_loose, tiles_15_opener, tiles_30_torch_with_debris};
+	short saved_sword = have_sword;
+	int cases = 0;
+	for (unsigned t = 0; t < COUNT(tiles); ++t) {
+		free_peels();
+		memset(level.fg, 0, sizeof(level.fg));
+		memset(level.bg, 0, sizeof(level.bg));
+		for (int col = 3; col < 10; ++col) level.fg[col] = tiles_1_floor;
+		level.fg[3] = tiles[t];
+		if (tiles[t] == tiles_11_loose) level.bg[3] = 1; // shaking, not resolved to a static floor
+		load_room_links();
+		get_room_address(1);
+		redraw_room();
+		__real_draw_tables();
+		SDL_Surface* empty = SDL_ConvertSurface(offscreen_surface, offscreen_surface->format, 0);
+		assert(empty);
+		for (int owned = 0; owned <= (uses_sands_time() ? 1 : 0); ++owned) {
+			have_sword = -owned;
+			for (int frame = 137; frame <= 144; ++frame) {
+				Kid.curr_col = 3;
+				capture_pose(frame, NULL, 0);
+				/* Shaking front 273 has transparent air on the last
+				 * row at x=193..233. The leg must still show there. */
+				int bottom = tiles[t] == tiles_11_loose ? 125 : 126;
+				for (int y = 115; y < bottom; ++y) for (int x = 213; x < 217; ++x)
+					assert(read_rgb(empty, x, y) == read_rgb(offscreen_surface, x, y));
+				if (tiles[t] == tiles_11_loose && frame == 140)
+					assert(read_rgb(empty, 222, 125) != read_rgb(offscreen_surface, 222, 125));
+				if (frame == 141) {
+					int torso = 0;
+					for (int y = 82; y < 98; ++y) for (int x = 224; x < 258; ++x)
+						torso += read_rgb(empty, x, y) != read_rgb(offscreen_surface, x, y);
+					assert(torso > 0);
+				}
+				++cases;
+			}
+		}
+		SDL_FreeSurface(empty);
+	}
+	have_sword = saved_sword;
+	printf("PASS: %d special ledge poses preserve the surface and front\n", cases);
 }
 
 static void capture_fall(int frame, const char* folder, int fresh_room) {
@@ -985,6 +1051,7 @@ void __wrap_draw_tables(void) {
 		check_climb_masks();
 		check_actor_placement();
 		check_sequence(getenv("SDLPOP_CLIMB_TEST_OUTPUT"));
+		check_special_ledges();
 		check_airborne_overlay();
 		check_fall_sequence(getenv("SDLPOP_CLIMB_TEST_OUTPUT"));
 		check_background_cracks(getenv("SDLPOP_CLIMB_TEST_OUTPUT"));
@@ -1009,6 +1076,10 @@ void __wrap_draw_tables(void) {
 			if (uses_sands_time()) check_sands_cutscenes(getenv("SDLPOP_CLIMB_TEST_OUTPUT"));
 			else check_native_cutscenes(getenv("SDLPOP_CLIMB_TEST_OUTPUT"));
 		}
+		/* This wrapper exits before normal shutdown. Release converted
+		 * samples as in the short flame lifecycle test above. */
+		stop_sounds();
+		free_all_sounds();
 		exit(0);
 	}
 	__real_draw_tables();

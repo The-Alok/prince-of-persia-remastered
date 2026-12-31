@@ -290,6 +290,12 @@ def main():
         if args.local_packs:
             # The v1.1.1 pack gains only the v1.1.2 standing pose in memory.
             # Newer and custom artwork and files on disk stay untouched.
+            motion_game = game('motion-sands')
+            shutil.copy2(ROOT/'data/res_dos.pak', motion_game/'data')
+            shutil.copy2(args.local_packs/'76a22ea0fedf/sands-time.ppr', motion_game)
+            run(motion_game, 'pack-fetch-motion', pack_id='sands_time')
+            motion = motion_game/'data/res_sands_time.pak'
+            assert hashlib.sha256(motion.read_bytes()).hexdigest() == 'f156cb39bfc74cf20b9450d4845da6a0516d913c81957cfb000b2245a15b9c9a'
             prior = game('standing-sands')
             shutil.copy2(ROOT/'data/res_dos.pak', prior/'data')
             shutil.copy2(args.local_packs/'7f5281fbb20c/sands-time.ppr', prior)
@@ -315,7 +321,7 @@ int main(int argc,char **argv) {
                             '-Wl,--gc-sections', '-o', work/'compat', *flags, '-lm'], check=True)
             custom = work/'custom.pak'
             custom.write_bytes(original[:-1]+bytes([original[-1]^1]))
-            for path in (previous, standing, current, custom):
+            for path in (previous, standing, motion, current, custom):
                 expected = standing if path == previous else path
                 assert subprocess.check_output([work/'compat', path]) == expected.read_bytes()
             assert previous.read_bytes() == original

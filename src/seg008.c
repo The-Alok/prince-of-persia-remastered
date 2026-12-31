@@ -402,6 +402,7 @@ int mac_add_mid_anchor_exact(short chtab_id, int id,
 	item->use_physical = 1;
 	item->peel = peel;
 	item->render_dx = item->render_dy = 0;
+	item->shadow_row = 0;
 	item->clip.left = obj_clip_left;
 	item->clip.right = obj_clip_right;
 	item->clip.top = obj_clip_top;
@@ -877,7 +878,7 @@ static void mac_draw_other_overlay_exact(void) {
 	}
 }
 
-static void mac_draw_above_front(void) {
+static void mac_draw_above_front(word visible_room) {
 	/* A native front normally ends at draw_main_y. In the partial row this
 	 * is -1, hiding the entire platform. Use draw_bottom_y (2) here, exposing
 	 * three logical rows (six physical pixels), with the original SHPD origin.
@@ -890,19 +891,28 @@ static void mac_draw_above_front(void) {
 		mac_draw_current_floor_front();
 		return;
 	}
-	/* Follow airborne MID redraws (including torch mattes) but leave the
-	 * foreground of the room below in front of the strip. */
+	/* A chomper straddles BACK and FORE. Draw the platform edge over
+	 * both halves. The upper room's down link may be missing or point
+	 * elsewhere, so use the actual visible room even at the level edge. */
+	if (visible_room && visible_room <= ROOMCOUNT &&
+	    (level.fg[(visible_room - 1) * 30 + drawn_col] & 31) == tiles_18_chomper) {
+		mac_add_fore_anchor_exact(id_chtab_6_environment, id, draw_xh * 8,
+		                          draw_bottom_y, blitters_10h_transp);
+		return;
+	}
+	/* Other fronts follow airborne MID redraws (including torch mattes)
+	 * but remain behind foreground pillars, gate posts and walls. */
 	mac_add_mid_anchor_exact(id_chtab_6_environment, id, draw_xh * 8,
 	                         draw_bottom_y, blitters_10h_transp, 0);
 }
 
-static void mac_draw_tile_above_exact(void) {
+static void mac_draw_tile_above_exact(word visible_room) {
 	/* Match SDLPoP's above-room partial draw: only pieces that can protrude into
 	 * the visible room are submitted. Exact origins still allow odd-pixel edges. */
 	mac_draw_left_floor_overhang();
 	mac_draw_below_gate_top();
 	mac_draw_left_other_overhang();
-	mac_draw_above_front();
+	mac_draw_above_front(visible_room);
 	mac_draw_current_foreground();
 }
 
@@ -980,7 +990,7 @@ void draw_room() {
 		load_curr_and_left_tile();
 		draw_main_y = -1;
 		draw_bottom_y = 2;
-		draw_tile_aboveroom();
+		draw_tile_aboveroom(saved_room);
 	}
 	drawn_room = saved_room;
 	load_room_links();
@@ -1004,9 +1014,9 @@ void draw_tile() {
 }
 
 // seg008:01F2
-void draw_tile_aboveroom() {
+void draw_tile_aboveroom(word visible_room) {
 	if (uses_mac_native_full()) {
-		mac_draw_tile_above_exact();
+		mac_draw_tile_above_exact(visible_room);
 		return;
 	}
 	draw_tile_floorright();
@@ -1051,7 +1061,9 @@ void redraw_needed(short tilepos) {
 		if (drawn_row == 0) {
 			bool torch_overlay = redraw_mac_other_overlay &&
 			                     (tile_left == tiles_19_torch || tile_left == tiles_30_torch_with_debris);
-			if (redraw_mac_tile || torch_overlay)
+			bool chomper_overlay = curr_tile == tiles_18_chomper &&
+			                       (redraw_mac_fore || redraw_mac_other_overlay);
+			if (redraw_mac_tile || torch_overlay || chomper_overlay)
 				redraw_frames_above[drawn_col] = MAX(redraw_frames_above[drawn_col], 1);
 			if (!redraw_mac_tile && redraw_frames_above[drawn_col])
 				redraw_mac_fore = 1;
@@ -1132,11 +1144,11 @@ void redraw_needed(short tilepos) {
 }
 
 // seg008:02C1
-void redraw_needed_above(int column) {
+void redraw_needed_above(int column, word visible_room) {
 	if (redraw_frames_above[column] != 0) {
 		--redraw_frames_above[column];
 		if (uses_mac_native_full()) {
-			mac_draw_tile_above_exact();
+			mac_draw_tile_above_exact(visible_room);
 			return;
 		}
 #ifdef FIX_BIGPILLAR_JUMP_UP
@@ -1853,9 +1865,13 @@ int add_foretable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int b
 	return 1;
 }
 
+#ifdef USE_LIGHTING
+#include "character_shadows.inc"
+#endif
+
 // seg008:113A
 static int add_midtable_offset(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int blit, byte peel,
-                               short render_dx, short render_dy) {
+                               const objtable_type *source) {
 	if (id == 0) {
 		return 0;
 	}
@@ -1881,8 +1897,15 @@ static int add_midtable_offset(short chtab_id, int id, sbyte xh, sbyte xl, int y
 	midtable_item->use_physical = 0;
 	midtable_item->physical_x = 0;
 	midtable_item->physical_y = 0;
-	midtable_item->render_dx = render_dx;
-	midtable_item->render_dy = render_dy;
+	midtable_item->render_dx = source ? source->render_dx : 0;
+	midtable_item->render_dy = source ? source->render_dy : 0;
+	midtable_item->shadow_row = 0;
+#ifdef USE_LIGHTING
+	if (source && dynamic_character_shadows && (blit & 0x7F) == blitters_10h_transp) {
+		const char_type *actor = shadow_actor(source);
+		if (actor) midtable_item->shadow_row = actor->curr_row + 1;
+	}
+#endif
 	midtable_item->peel = peel;
 	midtable_item->clip.left = obj_clip_left;
 	midtable_item->clip.right = obj_clip_right;
@@ -1896,7 +1919,7 @@ static int add_midtable_offset(short chtab_id, int id, sbyte xh, sbyte xl, int y
 }
 
 int add_midtable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int blit, byte peel) {
-	return add_midtable_offset(chtab_id,id,xh,xl,ybottom,blit,peel,0,0);
+	return add_midtable_offset(chtab_id,id,xh,xl,ybottom,blit,peel,NULL);
 }
 
 // seg008:1208
@@ -2075,25 +2098,66 @@ SDL_Surface* hflip(SDL_Surface* input) {
 	return output;
 }
 
+/* Physical pixels relative to the SHPD origin of each climb mask.
+ * Restore extra floor columns starting at first_row. On the upper rows
+ * leave [left, right) open for the mirrored elbow, shoulder or shirt.
+ * Unspecified rows retain the original mask. */
+typedef struct {
+	byte extra, first_row;
+	struct { byte left, right; } open[8];
+} climb_mask_type;
+
+static const climb_mask_type* mac_climb_mask(int pose) {
+	static const climb_mask_type original[] = {
+		{0,0}, {1,4}, {1,0}, {1,0}, {1,0}, {0,0}, {0,0}, {1,0}
+	};
+	static const climb_mask_type classic_right[] = {
+		{1,8, {{0,36}, {22,33}, {26,33}, {27,32}, {28,31}}},
+		{1,4, {{0,34}, {0,34}, {0,34}, {0,34}}},
+		{1,6, {{30,33}, {31,33}, {31,33}, {32,33}, {32,33}}}
+	};
+	static const climb_mask_type sands_right[] = {
+		{3,7, {{23,36}, {24,36}, {26,36}, {28,36}, {30,36}, {33,36}}},
+		{1,9, {{0,34}, {0,34}, {0,34}, {0,34}, {27,34}, {28,34}, {30,34}, {32,34}}},
+		{3,0}, {7,0}, {7,0}, {4,0}, {1,0}, {4,0}
+	};
+	if (pose < 0 || pose >= (int)COUNT(original)) return NULL;
+	if (Kid.direction == dir_0_right) {
+		if (uses_sands_time()) return &sands_right[pose];
+		if (pose < (int)COUNT(classic_right)) return &classic_right[pose];
+	}
+	return &original[pose];
+}
+
+/* Cut the small opening on a private indexed copy. The shared floor
+ * artwork, its native registration and the lighting path stay intact. */
+static image_type* mac_grip_mask(image_type* source, const climb_mask_type* shape) {
+	if (!shape->open[0].right || source->format->BitsPerPixel != 8) return NULL;
+	image_type* copy = SDL_ConvertSurface(source, source->format, 0);
+	if (!copy) return NULL;
+	copy->userdata = source->userdata; // native SHPD tag, as in hflip()
+	if (SDL_LockSurface(copy) != 0) {
+		SDL_FreeSurface(copy);
+		return NULL;
+	}
+	for (int y = 0; y < copy->h && y < (int)COUNT(shape->open); ++y) {
+		int left = shape->open[y].left, right = MIN(shape->open[y].right, copy->w);
+		if (right > left) memset((byte*)copy->pixels + y * copy->pitch + left, 0, right - left);
+	}
+	SDL_UnlockSurface(copy);
+	return copy;
+}
+
 /* v11.16: Native climb masks 222..224 end one physical column before the
  * DOS-positioned body's outline. Restore that column from the actual floor
  * top, in the same MID pass as the mask. Copying the registered floor pixels
  * preserves its texture; moving the actor or stretching the mask would not.
  * v11.17 adds mask 221's tail below the elbow and mask 227's shoe-outline dot.
  * Keep the repair limited to these cutouts and retain the current viewport. */
-static void mac_draw_climb_mask_edge(const midtable_type* item, image_type* mask) {
-	if (!uses_mac_native_full() || item->chtab_id != id_chtab_6_environment) return;
-	int first_row = 0;
-	switch (item->id) {
-		case 0x14: // res221, frame 138: retain the four rows touching the elbow.
-			first_row = 4;
-			break;
-		case 0x15: case 0x16: case 0x17: // res222..224, frames 139..141.
-		case 0x1A: // res227, frame 144: cover the last shoe-outline pixel.
-			break;
-		default:
-			return;
-	}
+static void mac_draw_climb_mask_edge(const midtable_type* item, image_type* mask,
+                                     const climb_mask_type* shape) {
+	if (!shape->extra) return;
+	const int width = shape->extra, first_row = shape->first_row;
 	image_type* base = get_image(id_chtab_6_environment, 0x29 - 1);
 	short mx, my, bx, by;
 	if (base == NULL || !is_native_resolution_image(base) ||
@@ -2102,7 +2166,7 @@ static void mac_draw_climb_mask_edge(const midtable_type* item, image_type* mask
 
 	SDL_Rect saved_clip, edge_clip;
 	SDL_Rect edge = {item->physical_x + mask->w, item->physical_y + first_row,
-	                 1, mask->h - first_row};
+	                 width, mask->h - first_row};
 	SDL_GetClipRect(current_target_surface, &saved_clip);
 	if (SDL_IntersectRect(&saved_clip, &edge, &edge_clip)) {
 		SDL_SetClipRect(current_target_surface, &edge_clip);
@@ -2114,6 +2178,89 @@ static void mac_draw_climb_mask_edge(const midtable_type* item, image_type* mask
 	}
 }
 
+/* KID550 (climb 139) reaches down past the front of a right-facing
+ * ledge. Pivot only the dangling forearm onto the top, between the
+ * planted palms of 138 and 140. Work on hflip's private indexed copy.
+ * The elbow is (-27,-50) from the mirrored physical SHPD anchor in
+ * both the bare and the one-column-wider carried-sword version. */
+static void sands_brace_climbing_arm(image_type* image, int ox, int oy) {
+	if ((image->w != 54 && image->w != 55) || image->h != 82 ||
+	    ox != image->w - 1 + 4 || oy != 80 || image->format->BitsPerPixel != 8) return;
+
+	const int elbow_x = ox - 27, elbow_y = oy - 50;
+	if (SDL_LockSurface(image) != 0) return;
+	byte* elbow = (byte*)image->pixels + elbow_y * image->pitch + elbow_x;
+	byte arm[15][13];
+	for (int y = 0; y < 15; ++y) {
+		byte* row = elbow + (y + 1) * image->pitch - 3;
+		memcpy(arm[y], row, sizeof(arm[y]));
+		memset(row, 0, sizeof(arm[y]));
+	}
+	/* Inverse sample the planted forearm. Use nearest palette indices
+	 * and keep the original contour behind the elbow. */
+	enum { cos55 = 147, sin55 = 210 }; // scaled by 256
+	for (int y = -3; y <= 4; ++y) {
+		for (int x = 0; x <= 18; ++x) {
+			int u = (cos55 * x - sin55 * y + 3 * 256 + 128) / 256;
+			int v = (sin55 * x + cos55 * y + 128) / 256 - 1;
+			if (u >= 0 && u < 13 && v >= 0 && v < 15 && arm[v][u])
+				elbow[y * image->pitch + x] = arm[v][u];
+		}
+	}
+	SDL_UnlockSurface(image);
+}
+
+static bool mac_has_climb_overlay(byte tile) {
+	return tile == tiles_1_floor || tile == tiles_3_pillar ||
+	       tile == tiles_5_stuck || tile == tiles_19_torch;
+}
+
+/* Special ledges have their own surface art. Punch the native cutout
+ * and front through the private mirrored body so the already-composed
+ * plate, slab, spikes or gate remain visible, including lighting. */
+static void mac_cut_climb_piece(image_type* body, int id, int x, int y, const climb_mask_type* shape) {
+	image_type* piece = get_image(id_chtab_6_environment, id - 1);
+	short ox, oy;
+	if (!piece || piece->format->BitsPerPixel != 8 || !get_native_image_origin(piece, &ox, &oy)) return;
+	x -= ox;
+	y -= oy;
+	if (SDL_LockSurface(piece) != 0) return;
+	for (int j = MAX(0, -y); j < MIN(piece->h, body->h - y); ++j) {
+		const byte* row = (byte*)piece->pixels + j * piece->pitch;
+		byte* dst = (byte*)body->pixels + (y + j) * body->pitch;
+		const int end = piece->w + (shape && j >= shape->first_row ? shape->extra : 0);
+		for (int i = MAX(0, -x); i < MIN(end, body->w - x); ++i) {
+			if (shape && j < (int)COUNT(shape->open) &&
+			    i >= shape->open[j].left && i < shape->open[j].right) continue;
+			if (i >= piece->w || row[i]) dst[x + i] = 0;
+		}
+	}
+	SDL_UnlockSurface(piece);
+}
+
+static void mac_clip_special_ledge(image_type* body, int x, int y) {
+	const int col = Kid.curr_col;
+	const int row = Kid.curr_row - (Kid.frame < frame_141_climbing_7);
+	if (Kid.room != drawn_room || !drawn_room || drawn_room > ROOMCOUNT ||
+	    col < 0 || col >= 10 || row < 0 || row >= 3 || body->format->BitsPerPixel != 8) return;
+	const int pos = (drawn_room - 1) * 30 + row * 10 + col;
+	byte tile = level.fg[pos] & 31, mod = level.bg[pos];
+	resolve_tile_appearance(&tile, &mod);
+	/* Ordinary ledges already receive the textured MID overlay. */
+	if (mac_has_climb_overlay(tile) || tile >= COUNT(tile_table) || !tile_is_floor(tile)) return;
+
+	mac_floor_state_type state;
+	int front = tile_table[tile].bottom_id;
+	if (mac_get_floor_state(tile, mod, &state)) front = state.front_id;
+	if (!front || SDL_LockSurface(body) != 0) return;
+	/* Floor anchors relative to the sprite, all in physical pixels. */
+	const int pose = Kid.frame - frame_137_climbing_3;
+	const int left = 64 * col - x, bottom = 126 * (row + 1) - y;
+	mac_cut_climb_piece(body, 0x14 + pose, left, bottom + 2 * MAC_FLOOR_TOP_ANCHOR,
+	                      mac_climb_mask(pose));
+	mac_cut_climb_piece(body, front, left, bottom + 2 * MAC_FLOOR_BOTTOM_ANCHOR, NULL);
+	SDL_UnlockSurface(body);
+}
 
 // seg008:140C
 void draw_mid(int index) {
@@ -2177,6 +2324,10 @@ void draw_mid(int index) {
 			const int bottom = (physical_y + image->h + 1) / 2;
 			add_peel(round_xpos_to_byte(left, 0), round_xpos_to_byte(right, 1), top, bottom - top);
 		}
+		const climb_mask_type* shape = chtab_id == id_chtab_6_environment && uses_mac_native_full()
+		                             ? mac_climb_mask(201 + image_id - 220) : NULL;
+		image_type* grip_mask = shape ? mac_grip_mask(image, shape) : NULL;
+		if (grip_mask) image = grip_mask;
 		/* Hanging/airborne overlays can route the torch from BACK to MID.
 		 * Keep the same scene-specific flame and clearing matte on both
 		 * layers; the raw shared image has dungeon colours and a black matte. */
@@ -2189,7 +2340,8 @@ void draw_mid(int index) {
 				draw_native_image_physical_blit(image, midtable_entry->physical_x, midtable_entry->physical_y, blit);
 		if (chtab_id == id_chtab_7_environmentwall && image_id < 2)
 			sands_draw_dungeon_side_frieze(image, midtable_entry->physical_x, midtable_entry->physical_y, image_id == 1);
-		mac_draw_climb_mask_edge(midtable_entry, image);
+		if (shape) mac_draw_climb_mask_edge(midtable_entry, image, shape);
+		if (grip_mask) SDL_FreeSurface(grip_mask);
 		if (sheathed_image) SDL_FreeSurface(sheathed_image);
 		return;
 	}
@@ -2241,6 +2393,14 @@ void draw_mid(int index) {
 			physical_y += (1 + MAC_FLOOR_TOP_ANCHOR) * 2;
 		}
 
+		if (blit_flip && chtab_id == id_chtab_2_kid && Kid.direction == dir_0_right &&
+		    Kid.frame >= frame_137_climbing_3 && Kid.frame <= frame_144_climbing_10 &&
+		    401 + image_id == 548 + (Kid.frame - frame_137_climbing_3) &&
+		    !is_cutscene && uses_mac_native_full()) {
+			if (Kid.frame == frame_139_climbing_5 && uses_sands_time()) sands_brace_climbing_arm(image, ox, native_oy);
+			mac_clip_special_ledge(image, physical_x, physical_y);
+		}
+
 		if (midtable_entry->peel) {
 			const int left = physical_x >= 0 ? physical_x / 2 : -((-physical_x + 1) / 2);
 			const int top = physical_y >= 0 ? physical_y / 2 : -((-physical_y + 1) / 2);
@@ -2249,6 +2409,10 @@ void draw_mid(int index) {
 			add_peel(round_xpos_to_byte(left, 0), round_xpos_to_byte(right, 1), top, bottom - top);
 		}
 		draw_native_image_physical_blit(image, physical_x, physical_y, blit);
+#ifdef USE_LIGHTING
+		if (midtable_entry->shadow_row)
+			shade_actor(image, physical_x, physical_y, midtable_entry->shadow_row - 1);
+#endif
 	} else {
 		if (chtab_id == id_chtab_2_kid && !native_actor) {
 			/* Indexed actors are drawn in 320x200 units. */
@@ -2259,6 +2423,10 @@ void draw_mid(int index) {
 			add_peel(round_xpos_to_byte(xpos, 0), round_xpos_to_byte(logical_image_width(image) + xpos, 1), ypos, logical_image_height(image));
 		}
 		draw_image(image, mask, xpos, ypos, blit);
+#ifdef USE_LIGHTING
+		if (midtable_entry->shadow_row)
+			shade_actor(image, xpos * 2, ypos * 2, midtable_entry->shadow_row - 1);
+#endif
 	}
 
 	if (chtab_flip_clip[chtab_id]) {
@@ -2622,7 +2790,7 @@ void redraw_needed_tiles() {
 		load_curr_and_left_tile();
 		draw_main_y = -1;
 		draw_bottom_y = 2;
-		redraw_needed_above(drawn_col);
+		redraw_needed_above(drawn_col, saved_drawn_room);
 	}
 	drawn_room = saved_drawn_room;
 	load_room_links();
@@ -2666,6 +2834,9 @@ void draw_tables() {
 	//printf("midtable_count = %d\n", midtable_count); // debug
 #ifdef FIX_BLACK_RECT // I'm not sure if this is the best way to fix this.
 	draw_wipes(1);
+#endif
+#ifdef USE_LIGHTING
+	if (dynamic_character_shadows) draw_character_shadows();
 #endif
 	draw_table(3); // midtable
 	draw_wipes(1);
@@ -2768,12 +2939,7 @@ static void mac_draw_floor_overlay_exact(void) {
 	if (tile_left != tiles_0_empty) return;
 #endif
 
-	if (curr_tile != tiles_1_floor &&
-	    curr_tile != tiles_3_pillar &&
-	    curr_tile != tiles_5_stuck &&
-	    curr_tile != tiles_19_torch) {
-		return;
-	}
+	if (!mac_has_climb_overlay(curr_tile)) return;
 
 	if (Kid.frame < frame_137_climbing_3 || Kid.frame > frame_144_climbing_10) {
 		return;
@@ -2955,8 +3121,7 @@ void draw_objtable_item(int index) {
 		case 2: // Guard
 		case 3: // sword
 		case 5: // hurt splash
-			add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_10h_transp, 1,
-			                    objtable[index].render_dx,objtable[index].render_dy);
+			add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_10h_transp, 1, &objtable[index]);
 		break;
 		case 1: // shadow
 		shadow:
@@ -2968,8 +3133,7 @@ void draw_objtable_item(int index) {
 			 * pair for other packs and for non-native replacement sprites. */
 			if (uses_mac_native_full() && !uses_sands_time() &&
 			    get_native_image_origin(get_image(obj_chtab, obj_id), NULL, NULL)) {
-				add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_mac_shadow, 1,
-				                    objtable[index].render_dx, objtable[index].render_dy);
+				add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_mac_shadow, 1, &objtable[index]);
 				break;
 			}
 			add_midtable(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_2_or, 1);
@@ -3086,12 +3250,18 @@ static void register_kid_contacts(objtable_type* body) {
 	const int floor_dy = 2 * (MAC_FLOOR_TOP_ANCHOR + 1);
 	const int swinging = frame >= frame_87_hanging_1 && frame <= frame_99_hanging_13;
 	const int reaching = frame == frame_79_jumphang && Char.action == actions_2_hang_climb;
+	/* Bridge the nine-pixel grip lift to the original frame 138 anchor.
+	 * KID548 clears the lip on the native floor plane. */
+	if (frame == frame_137_climbing_3 && forward == 1 && native) {
+		body->render_dy = floor_dy;
+		return;
+	}
 	if (reaching || swinging || frame == frame_80_jumphang || frame == frame_135_climbing_1 ||
 	    frame == frame_136_climbing_2) {
 		/* At row 1 the unobscured DOS grip is at physical y=108. The
 		 * native grip is at 111 and the lip itself is six pixels higher.
-		 * Keep the right-facing clip flush with the lip as well. Frames
-		 * 137..144 are registered by the original climb masks. */
+		 * Keep the right-facing clip flush with the lip as well.
+		 * The remaining pull-up poses use the registered climb masks. */
 		if (native) {
 			body->render_dy = floor_dy - 3;
 			if (frame == frame_89_hanging_3) body->render_dy += 2;
@@ -3219,7 +3389,14 @@ void add_objtable(byte obj_type) {
 	entry_addr->id = obj_id;
 	entry_addr->direction = obj_direction;
 	entry_addr->render_dx = entry_addr->render_dy = 0;
-	if (obj_type == 0) register_kid_contacts(entry_addr);
+	if (obj_type == 0) {
+		register_kid_contacts(entry_addr);
+		/* Sands KID537 ends two physical pixels above both neighbors.
+		 * Add the boot contact after the normal ledge adjustment. */
+		if (Char.frame == frame_124_stepping_4 && Char.charid == charid_0_kid &&
+		    obj_chtab == id_chtab_2_kid && !is_cutscene && uses_sands_time())
+			entry_addr->render_dy += 2;
+	}
 	mark_obj_tile_redraw(index);
 }
 

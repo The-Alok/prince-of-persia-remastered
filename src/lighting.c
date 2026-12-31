@@ -51,34 +51,42 @@ static void add_torch(int cx,int cy,int frame) {
 	}
 }
 
-// One possible source per visible cell, including the left-room edge.
-static SDL_Point flame_centers[30];
-static int collect_flames(bool palace,Uint32 ticks) {
-	if ((!warm_torchlight && !dust_and_embers) || !chtab_addrs[id_chtab_1_flameswordpotion]) return 0;
-	int count=0;
-	bool native=uses_mac_native_full();
+// The compositor draws the torch belonging to the tile on the left.
+// Column zero therefore uses the last column of the linked room.
+// Glow, particles and character shadows use the same physical flame centre.
+int room_torch_frame(int row, int col, SDL_Point *center) {
+	if (drawn_room < 1 || drawn_room > ROOMCOUNT || row < 0 || row >= 3 ||
+	    col < 0 || col >= 10 || !chtab_addrs[id_chtab_1_flameswordpotion]) return -1;
+	int room = col ? drawn_room : level.roomlinks[drawn_room - 1].left;
+	if (room < 1 || room > ROOMCOUNT) return -1;
+	int index = (room - 1) * 30 + row * 10 + (col ? col - 1 : 9);
+	int tile = level.fg[index] & 31, frame = level.bg[index];
+	if ((tile != tiles_19_torch && tile != tiles_30_torch_with_debris) || frame >= 9) return -1;
+	image_type *image = get_image(id_chtab_1_flameswordpotion, frame);
+	if (!image) return -1;
+	int x = (32 * col + 8) * 2, y = (63 * row + 23) * 2;
+	int w = logical_image_width(image) * 2, h = logical_image_height(image) * 2;
+	if (uses_mac_native_full()) {
+		bool palace = custom->tbl_level_type[current_level] != 0;
+		short ox = 0, oy = 0;
+		w = image->w;
+		h = image->h;
+		if (!get_native_image_origin(image, &ox, &oy)) oy = h;
+		x += 2 * palace - ox;
+		y = (63 * row + 19 - 2 * palace) * 2 - oy;
+	} else y -= h;
+	*center = (SDL_Point){x + w / 2, y + h * 3 / 5};
+	return frame;
+}
 
-	// The compositor draws the torch belonging to the tile on the left.
-	// Column zero therefore uses the last column of the linked room.
+static SDL_Point flame_centers[30];
+static int collect_flames(Uint32 ticks) {
+	if (!warm_torchlight && !dust_and_embers) return 0;
+	int count=0;
 	for (int row=0;row<3;row++) for (int col=0;col<10;col++) {
-		int room=col ? drawn_room : level.roomlinks[drawn_room-1].left;
-		if (room<1 || room>ROOMCOUNT) continue;
-		int index=(room-1)*30+row*10+(col?col-1:9);
-		int tile=level.fg[index]&31,frame=level.bg[index];
-		if ((tile!=tiles_19_torch && tile!=tiles_30_torch_with_debris) || frame>=9) continue;
-		image_type *image=get_image(id_chtab_1_flameswordpotion,frame);
-		if (!image) continue;
-		// Same logical anchors and physical SHPD origin as the BACK/MID flame.
-		int x=(32*col+8)*2,y=(63*row+23)*2;
-		int w=logical_image_width(image)*2,h=logical_image_height(image)*2;
-		if (native) {
-			short ox=0,oy=0;
-			w=image->w;h=image->h;
-			if (!get_native_image_origin(image,&ox,&oy)) oy=h;
-			x+=2*palace-ox;
-			y=(63*row+19-2*palace)*2-oy;
-		} else y-=h;
-		SDL_Point center={x+w/2,y+h*3/5};
+		SDL_Point center;
+		int frame = room_torch_frame(row, col, &center);
+		if (frame < 0) continue;
 		if (warm_torchlight) {
 			if (!count) memset(energy,0,sizeof(energy));
 			add_torch(center.x,center.y,(frame+ticks)%9);
@@ -104,7 +112,7 @@ bool compose_room_preview(SDL_Surface *source, SDL_Surface *dest, Uint32 ticks) 
 	    !drawn_room || drawn_room>ROOMCOUNT || current_level<1 || current_level>14 ||
 	    start_level<0 || is_cutscene || is_ending_sequence || is_blind_mode || is_global_fading) return false;
 	bool palace=custom->tbl_level_type[current_level]!=0;
-	int flames=collect_flames(palace,ticks);
+	int flames=collect_flames(ticks);
 	bool lit=warm_torchlight && flames;
 	if (!lit && !ambient_lighting && !dust_and_embers && !drips_and_sunbeams) return false;
 	if (ambient_lighting) prepare_ambient(palace);
@@ -129,100 +137,6 @@ bool compose_room_preview(SDL_Surface *source, SDL_Surface *dest, Uint32 ticks) 
 	if (dust_and_embers) draw_room_particles(dest,palace,flames,particle_frame+ticks);
 	if (SDL_MUSTLOCK(dest)) SDL_UnlockSurface(dest);
 	return true;
-}
-
-image_type* screen_overlay = NULL;
-Uint32 bgcolor;
-
-const char mask_filename[] = "data/light.png";
-const Uint8 ambient_level = 128;
-
-// Called once at startup.
-void init_lighting() {
-	if (!enable_lighting) return;
-
-	lighting_mask = IMG_Load(locate_file(mask_filename));
-	if (lighting_mask == NULL) {
-		sdlperror("IMG_Load (lighting_mask)");
-		enable_lighting = 0;
-		return;
-	}
-
-	screen_overlay = SDL_CreateRGBSurface(0, 320 * get_render_scale(), 192 * get_render_scale(), 32, Rmsk, Gmsk, Bmsk, Amsk);
-	if (screen_overlay == NULL) {
-		sdlperror("SDL_CreateRGBSurface (screen_overlay)");
-		enable_lighting = 0;
-		return;
-	}
-
-	// "color modulate", i.e. multiply.
-	int result = SDL_SetSurfaceBlendMode(screen_overlay, SDL_BLENDMODE_MOD);
-	if (result != 0) {
-		sdlperror("SDL_SetSurfaceBlendMode (screen_overlay)");
-	}
-
-	result = SDL_SetSurfaceBlendMode(lighting_mask, SDL_BLENDMODE_ADD);
-	if (result != 0) {
-		sdlperror("SDL_SetSurfaceBlendMode (lighting_mask)");
-	}
-
-	// ambient lighting
-	bgcolor = SDL_MapRGBA(screen_overlay->format, ambient_level, ambient_level, ambient_level, SDL_ALPHA_OPAQUE);
-}
-
-// Recreate the lighting overlay based on the torches in the current room.
-// Called when the current room changes.
-void redraw_lighting() {
-	if (!enable_lighting) return;
-	if (lighting_mask == NULL) return;
-	if (curr_room_tiles == NULL) return;
-	if (is_cutscene) return;
-
-	int result = SDL_FillRect(screen_overlay, NULL, bgcolor);
-	if (result != 0) {
-		sdlperror("SDL_FillRect (screen_overlay)");
-	}
-
-	// TODO: Also process nearby offscreen torches?
-	for (int tile_pos = 0; tile_pos < 30; tile_pos++) {
-		int tile_type = curr_room_tiles[tile_pos] & 0x1F;
-		if (tile_type == tiles_19_torch || tile_type == tiles_30_torch_with_debris) {
-			// Center of the flame.
-			int x = (tile_pos%10)*32+48;
-			int y = (tile_pos/10)*63+22;
-
-			// Align the center of lighting mask to the center of the flame.
-			SDL_Rect dest_rect;
-			dest_rect.x = x * get_render_scale() - (lighting_mask->w * get_render_scale()) / 2;
-			dest_rect.y = y * get_render_scale() - (lighting_mask->h * get_render_scale()) / 2;
-			dest_rect.w = lighting_mask->w * get_render_scale();
-			dest_rect.h = lighting_mask->h * get_render_scale();
-
-			int result = SDL_BlitScaled(lighting_mask, NULL, screen_overlay, &dest_rect);
-			if (result != 0) {
-				sdlperror("SDL_BlitSurface (lighting_mask)");
-			}
-		}
-	}
-	if (upside_down) {
-		flip_screen(screen_overlay);
-	}
-}
-
-// Copy a part of the lighting overlay onto the screen.
-// Called when the screen is updated.
-void update_lighting(const rect_type* target_rect_ptr) {
-	if (!enable_lighting) return;
-	if (lighting_mask == NULL) return;
-	if (curr_room_tiles == NULL) return;
-	if (is_cutscene) return;
-
-	SDL_Rect sdlrect;
-	rect_to_sdlrect(target_rect_ptr, &sdlrect);
-	int result = SDL_BlitSurface(screen_overlay, &sdlrect, onscreen_surface_, &sdlrect);
-	if (result != 0) {
-		sdlperror("SDL_BlitSurface (screen_overlay)");
-	}
 }
 
 #endif // USE_LIGHTING
