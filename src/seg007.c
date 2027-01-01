@@ -417,6 +417,7 @@ Possible values of anim_type:
 				curr_modifier = 0;
 				trob.type = -1;
 				play_sound(sound_6_gate_closing_fast); // gate closing fast
+				sands_fx_tile(trob.room, trob.tilepos, tiles_4_gate);
 			}
 		} else {
 			if (curr_modifier != 0xFF) {
@@ -463,6 +464,7 @@ Possible values of anim_type:
 
 // seg007:05E3
 void gate_stop() {
+	if (!curr_modifier) sands_fx_tile(trob.room, trob.tilepos, tiles_4_gate);
 	trob.type = -1;
 	play_door_sound_if_visible(sound_7_gate_stop); // gate stop (after closing)
 }
@@ -883,6 +885,8 @@ void animate_loose() {
 		} else {
 			// something is on the floor
 			// should it fall already?
+			if (curr_modifier == MAX(1, (int)custom->loose_floor_delay - 3))
+				sands_fx_tile(trob.room, trob.tilepos, tiles_11_loose);
 			if (curr_modifier >= /*11*/ custom->loose_floor_delay) {
                 word room = trob.room;
                 word tilepos = trob.tilepos;
@@ -1229,9 +1233,10 @@ void add_mob_to_objtable(int ypos) {
 }
 
 // seg007:153E
-void sub_9A8E() {
-	// This function is not used.
-	method_1_blit_rect(onscreen_surface_, offscreen_surface, &rect_top, &rect_top, 0);
+void present_gameplay_room(void) {
+	if (upside_down) flip_screen(offscreen_surface);
+	copy_screen_rect(&rect_top);
+	if (upside_down) flip_screen(offscreen_surface);
 }
 
 // seg007:1556

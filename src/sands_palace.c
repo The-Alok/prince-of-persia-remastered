@@ -290,11 +290,12 @@ bool sands_draw_palace_flame(SDL_Surface* image,int rid,int x,int y) {
 	const byte* opacity=palace_flame_opacity+(rid-151)*31*36;
 	for (int yy=0;yy<flame->h;++yy) {
 		Uint32* p=(Uint32*)((byte*)flame->pixels+yy*flame->pitch);
+		int shift = sands_bend_flame(p, flame->w, x, y, yy);
 		for (int xx=0;xx<flame->w;++xx) {
 			int sx=x+xx,sy=y+yy;
 			if (sx<0 || sx>=640 || sy<0 || sy>=384) continue;
 			Uint32 bg=*(Uint32*)((byte*)palace_backdrop->pixels+sy*palace_backdrop->pitch+sx*4);
-			int a=opacity[yy*31+xx];
+			int a = xx-shift < 0 || xx-shift >= 31 ? 0 : opacity[yy*31+xx-shift];
 			p[xx]=(p[xx]&0xff000000u)|
 			      (MIN(255,((p[xx]>>16)&255)+((bg>>16)&255)*(255-a)/255)<<16)|
 			      (MIN(255,((p[xx]>>8)&255)+((bg>>8)&255)*(255-a)/255)<<8)|
@@ -306,6 +307,36 @@ bool sands_draw_palace_flame(SDL_Surface* image,int rid,int x,int y) {
 	draw_native_image_physical(flame,x,y);
 	SDL_FreeSurface(flame);
 	return true;
+}
+
+// VPALACE 275 holds the pane and far jamb. 277 starts four physical
+// columns later, above the reflected actor. Both share SHPD top Y.
+static Uint32 palace_mirror_pixel(int x, int y, bool front, Uint32 base) {
+	int u = x - 4;
+	int bottom = 119 - u/2;
+	if (u < 0 || u > 54) return y < 94 ? 0 : base;
+	if (y > bottom) return front ? 0 : base;
+	// A shallow scalloped crown, with a gilded bevel following the floor.
+	int side = MIN(u,54-u);
+	int top = 3 + MAX(0, 9-side) * MAX(0, 9-side) / 10;
+	if (y < top) return 0;
+	int edge = MIN(side, MIN(y-top,bottom-y));
+	if (edge < 6) {
+		static const Uint32 gold[] = {0x47210b,0x98531d,0xffdf81,0xda8a2e,0x783812,0xffc657};
+		Uint32 color = gold[edge];
+		if (side == edge && edge > 0 && (y%17 == 0 || y%17 == 2)) color = 0xffe393;
+		if (side == edge && edge == 3 && y%17 == 1) color = 0x552c0e;
+		if (edge == 2 && (y/9+x/7)%4 == 1) color = 0xfff4bf;
+		return 0xff000000 | color;
+	}
+	if (front) return 0;
+	// Silvered glass, darker at the edges, with two soft bands of sky.
+	int d = 2*y + 3*u;
+	int shine = MAX(0,42-abs(d-133)) + MAX(0,21-abs(d-194)*2);
+	int l = 92 + (100-y)/3 + MIN(13,edge-6)*2 + shine;
+	if (edge == 6) return 0xff382519;
+	if (edge == 7) l -= 25;
+	return 0xff000000u | ((l-22)<<16) | ((l+17)<<8) | (l+34);
 }
 
 bool sands_draw_palace_floor(SDL_Surface* image,int rid,int x,int y,int blit) {
@@ -339,7 +370,9 @@ bool sands_draw_palace_floor(SDL_Surface* image,int rid,int x,int y,int blit) {
 		}
 		posts=palace_gate_posts[gate];
 	}
-	if (!mask && !rear && !posts) return false;
+	bool mirror = (rid == 275 && image->w == 64 && image->h == 120) ||
+	              (rid == 277 && image->w == 40 && image->h == 119);
+	if (!mirror && !mask && !rear && !posts) return false;
 	if (SDL_ISPIXELFORMAT_INDEXED(image->format->format)) SDL_SetColorKey(image,SDL_TRUE,0);
 	SDL_Surface* lit=SDL_ConvertSurfaceFormat(image,SDL_PIXELFORMAT_ARGB8888,0);
 	if (!lit) return false;
@@ -349,6 +382,13 @@ bool sands_draw_palace_floor(SDL_Surface* image,int rid,int x,int y,int blit) {
 		for (int xx=0;xx<lit->w;++xx) {
 			int sx=x+xx,sy=y+yy;
 			if (sx<0 || sx>=640 || sy<0 || sy>=384) continue;
+			if (mirror) {
+				int u = xx + (rid == 277 ? 4 : 0);
+				if (yy <= 119 - (u-4)/2 || rid == 277) {
+					p[xx] = palace_mirror_pixel(u, yy, rid == 277, p[xx]);
+					continue;
+				}
+			}
 			int post=posts?posts[yy*lit->w+xx]:0;
 			if (post>0 && post<=palace_gate_stone->w && (p[xx]>>24)) {
 				/* Baked post strips in moving gate slices retain stationary

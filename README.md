@@ -2,7 +2,7 @@
 
 Play Jordan Mechner’s original adventure with six graphics styles, modern saves and optional assists. This unofficial fan project builds on [SDLPoP](https://github.com/NagyD/SDLPoP).
 
-**[Download v1.1.6](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
+**[Download v1.1.7](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
 
 ![Dungeon and palace scenes cycling through Sands Reimagined, DOS Classic, Macintosh Classic, SNES Crimson, SNES Emerald and SNES Midnight](doc/images/packs.gif)
 
@@ -23,15 +23,19 @@ Play Jordan Mechner’s original adventure with six graphics styles, modern save
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [v1.1.6 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.6/prince-of-persia-remastered-v1.1.6-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [v1.1.6 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.6/prince-of-persia-remastered-v1.1.6-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [v1.1.6 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.6/prince-of-persia-remastered-v1.1.6-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [v1.1.7 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.7/prince-of-persia-remastered-v1.1.7-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [v1.1.7 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.7/prince-of-persia-remastered-v1.1.7-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [v1.1.7 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.7/prince-of-persia-remastered-v1.1.7-macos-arm64.dmg) | Drag the app to Applications |
 
-[v1.1.6 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.6) · [v1.1.6 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.6/SHA256SUMS-v1.1.6.txt)
+[v1.1.7 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.7) · [v1.1.7 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.7/SHA256SUMS-v1.1.7.txt)
 
 ## Graphics packs
 
-**New in v1.1.6** — In Macintosh Classic and Sands Reimagined, the Prince and guards now stand at the correct height on platforms. The Prince keeps his footing when sliding to a ledge, jumping and landing. With **Dynamic Character Shadows** enabled, combat shadows follow the planted boot. These fixes come with the game, so you can keep your installed graphics packs.
+**New in v1.1.7** — Macintosh Classic and Sands Reimagined now keep platforms aligned across room edges, damage flashes and partial redraws. Retry and rewind prompts have room for the full lettering.
+
+**Sands Reimagined** — Parries light both fighters, sword blades reflect light, and hits produce a short burst of blood. Look for lit storage cells, casks and pottery in the dungeons, a gold-framed mirror in Level 4 and corrected flames in the Princess’s room. These effects apply automatically. The existing flashing preference still controls flash intensity.
+
+**[Download Sands Reimagined](https://prince-remastered-packs.pages.dev/fac0108b4a7f/sands-time.ppr)** or install it through **Graphics Packs**. If you have the artwork from v1.1.5 or v1.1.6, updating the game is enough.
 
 **Updating Sands Reimagined** — If you still use artwork from before v1.1.5 and want the revised movement poses and polished steel chompers, close the game first. Move any existing `data/res_sands_time.pak`, `data/res_sands_time.pak.disabled` and `sands-time.ppr` to a safe folder outside the installation, then download Sands Reimagined again. On macOS, look under `~/Library/Application Support/PrinceRemastered/`.
 
@@ -82,7 +86,7 @@ Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `li
 
 ## Player guide
 
-The defaults below apply to a fresh installation of v1.1.6. Existing settings may carry over when you upgrade.
+The defaults below apply to a fresh installation of v1.1.7. Existing settings may carry over when you upgrade.
 
 <details>
 <summary>Menus, maps, time trials, achievements and controls</summary>

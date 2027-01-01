@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // All coordinates here are physical pixels, before the upside-down flip.
 static byte *weather_pixel(SDL_Surface *dst,int x,int y) {
+	y+=room_inset;
 	if (upside_down) y=LIGHT_H-1-y;
 	return (byte*)dst->pixels+y*dst->pitch+3*x;
 }
@@ -14,19 +15,16 @@ static byte weather_tile(int room,int col,int row,byte *mod) {
 }
 
 static void water_pixel(SDL_Surface *dst,int x,int y,int a) {
-	if (x<0 || x>=LIGHT_W || y<0 || y>=LIGHT_H) return;
+	if (x<0 || x>=LIGHT_W || y<0 || y>=LIGHT_H-room_inset) return;
 	byte *p=weather_pixel(dst,x,y);
 	p[0]+=((255-p[0])*a*5)>>11;
 	p[1]+=((255-p[1])*a*7)>>11;
 	p[2]+=((255-p[2])*a)>>8;
 }
 
-static int drip_frame(SDL_Surface *dst,Uint32 frame) {
+static bool drip_site(unsigned key, int *cx, int *start, int *end) {
 	// Pick one uninterrupted path from a solid underside to a safe landing.
 	// A room-specific phase prevents every room starting with the same drop.
-	unsigned key=current_level*41u+drawn_room*17u;
-	int t=(frame+key)%(77+key%37);
-	if (t>=27) return -1;
 	for (int i=0;i<20;i++) {
 		int cell=(key+i)%20,col=cell%10,row=cell/10;
 		byte mod;
@@ -38,28 +36,43 @@ static int drip_frame(SDL_Surface *dst,Uint32 frame) {
 			landing=weather_tile(drawn_room,col,++below,&mod);
 		if (landing!=tiles_1_floor && landing!=tiles_14_debris) continue;
 
-		int x=col*64+14+key%15,top=(row+1)*126+2,bottom=below*126+96;
-		int age=MAX(0,t-6),y=top+age*age;
-		if (near_actor(&Kid,x,MIN(y,bottom)) || near_actor(&Guard,x,MIN(y,bottom))) return -1;
-		// A null target queries the impact without drawing or advancing time.
-		if (!dst) return y>=bottom && (age-1)*(age-1)<bottom-top ? x : -1;
-		if (y<bottom) {
-			int a=MIN(220,32+t*30);
-			for (int j=0;j<MIN(7,2+age/2);j++) {
-				water_pixel(dst,x,y-j,a);
-				water_pixel(dst,x+1,y-j,a/2);
-				a=a*3/4;
-			}
-		} else {
-			int dt=age-(int)ceilf(sqrtf(bottom-top));
-			if (dt>=5) return -1;
-			for (int side=-1;side<=1;side+=2) {
-				int dx=side*(1+dt*2),a=185-dt*34;
-				water_pixel(dst,x+dx,bottom-dt*(4-dt),a);
-				water_pixel(dst,x+dx+side,bottom,a/2);
-			}
+		*cx=col*64+14+key%15;
+		*start=(row+1)*126+2;
+		*end=below*126+96;
+		return true;
+	}
+	return false;
+}
+
+bool sands_wet_floor(int x, int row) {
+	int cx, start, end;
+	return drip_site(current_level*41u+drawn_room*17u,&cx,&start,&end) &&
+	       end/126 == row && abs(x-cx) <= 24;
+}
+
+static int drip_frame(SDL_Surface *dst,Uint32 frame) {
+	unsigned key=current_level*41u+drawn_room*17u;
+	int t=(frame+key)%(77+key%37),x,top,bottom;
+	if (t>=27 || !drip_site(key,&x,&top,&bottom)) return -1;
+	int age=MAX(0,t-6),y=top+age*age;
+	if (near_actor(&Kid,x,MIN(y,bottom)) || near_actor(&Guard,x,MIN(y,bottom))) return -1;
+	// A null target queries the impact without drawing or advancing time.
+	if (!dst) return y>=bottom && (age-1)*(age-1)<bottom-top ? x : -1;
+	if (y<bottom) {
+		int a=MIN(220,32+t*30);
+		for (int j=0;j<MIN(7,2+age/2);j++) {
+			water_pixel(dst,x,y-j,a);
+			water_pixel(dst,x+1,y-j,a/2);
+			a=a*3/4;
 		}
-		return -1;
+	} else {
+		int dt=age-(int)ceilf(sqrtf(bottom-top));
+		if (dt>=5) return -1;
+		for (int side=-1;side<=1;side+=2) {
+			int dx=side*(1+dt*2),a=185-dt*34;
+			water_pixel(dst,x+dx,bottom-dt*(4-dt),a);
+			water_pixel(dst,x+dx+side,bottom,a/2);
+		}
 	}
 	return -1;
 }
@@ -76,7 +89,7 @@ static void sunbeam(SDL_Surface *dst,int cx,int top) {
 		gain+=MAX(0,13-abs(offset+11)*2);
 		int last=-1;
 		byte shape=OPEN_SPACE;
-		for (int d=0;d<220 && top+d<LIGHT_H;d++) {
+		for (int d=0;d<220 && top+d<LIGHT_H-room_inset;d++) {
 			int x=cx+offset+d/2,y=top+d;
 			if (x<0 || x>=LIGHT_W) break;
 			int row=MIN(2,y/126),cell=row*10+x/64;

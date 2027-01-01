@@ -25,6 +25,7 @@ static void render_full_floor(void) {
 	draw_mobs();
 	redraw_needed_tiles();
 	__real_draw_tables();
+	copy_screen_rect(&rect_top);
 }
 
 static void render_floor_changes(void) {
@@ -38,15 +39,21 @@ static void render_floor_changes(void) {
 	draw_mobs();
 	redraw_needed_tiles();
 	__real_draw_tables();
+	copy_screen_rect(&rect_top);
 }
 
 static void compare_floor(const char* label) {
+	byte edge[6][640 * 3];
+	for (int y = 0; y < 6; ++y)
+		memcpy(edge[y], (byte *)onscreen_surface_->pixels + y * onscreen_surface_->pitch, sizeof(edge[y]));
 	SDL_Surface* incremental = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
 	assert(incremental);
 	render_full_floor();
 	SDL_Surface* reference = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
 	assert(reference);
 	int changed = 0;
+	for (int y = 0; y < 6; ++y)
+		if (memcmp(edge[y], (byte *)onscreen_surface_->pixels + y * onscreen_surface_->pitch, sizeof(edge[y]))) ++changed;
 	for (int y = 0; y < reference->h; ++y) {
 		Uint32* a = (Uint32*)((byte*)incremental->pixels + y * incremental->pitch);
 		Uint32* b = (Uint32*)((byte*)reference->pixels + y * reference->pitch);
@@ -314,20 +321,71 @@ static void check_floor_seams(const char* env) {
 
 /* A clean/incremental comparison alone misses a front clipped out of both.
  * Compare against a real empty upper room, including gaps and both edges. */
+/* Issue #8. Compare the actual presented room pair independently of
+ * the internal SHPD coordinates, including the shared six scanlines. */
+static void check_room_join(const char *env) {
+	setup_floor(tiles_0_empty, tiles_0_empty, 2, 0);
+	level.roomlinks[0].down = 2;
+	level.roomlinks[1].up = 1;
+	const byte row[10] = {tiles_20_wall, tiles_20_wall, tiles_1_floor, tiles_1_floor,
+		tiles_14_debris, tiles_3_pillar, tiles_11_loose, tiles_1_floor, tiles_1_floor, tiles_20_wall};
+	memcpy(level.fg + 20, row, 10);
+	memset(level.fg + 30, tiles_20_wall, 10);
+	memset(level.fg + 50, tiles_1_floor, 10);
+	load_room_links();
+	SDL_Surface *screen = onscreen_surface_;
+	assert(screen->pitch == 640 * 3 && screen->h == 400);
+	byte *pixels = screen->pixels;
+	int pitch = screen->pitch;
+	byte hud[16 * 640 * 3], join[6 * 640 * 3];
+	memcpy(hud, pixels + 384 * pitch, sizeof(hud));
+	render_full_floor();
+	memcpy(join, pixels + 378 * pitch, sizeof(join));
+	drawn_room = 2;
+	load_room_links();
+	get_room_address(2);
+	render_full_floor();
+	assert(!memcmp(join, pixels, sizeof(join)));
+	assert(!memcmp(pixels + 6 * pitch, offscreen_surface->pixels, 378 * pitch));
+	SDL_Surface *upright = SDL_ConvertSurface(screen, screen->format, 0);
+	assert(upright);
+	for (int flipped = 0; flipped <= 1; ++flipped) {
+		upside_down = flipped;
+		if (flipped) flip_screen(offscreen_surface);
+		copy_screen_rect(&rect_top);
+		/* Restore a damaged bottom tile with only its dirty rectangle. */
+		int first = flipped ? 0 : 378;
+		for (int y = first; y < first + 6; ++y) memset(pixels + y * pitch + 192, 0, 192);
+		rect_type dirty = {186, 32, 192, 64};
+		copy_screen_rect(&dirty);
+		for (int y = 0; y < 384; ++y) {
+			int expected = flipped ? 383 - y : y;
+			assert(!memcmp(pixels + y * pitch, (byte *)upright->pixels + expected * pitch, pitch));
+		}
+		if (flipped) flip_screen(offscreen_surface);
+		assert(!memcmp(hud, pixels + 384 * pitch, sizeof(hud)));
+		++checks;
+	}
+	upside_down = 0;
+	SDL_FreeSurface(upright);
+	copy_screen_rect(&rect_top);
+	printf("PASS: %s linked floor and wall join, dirty copies, inversion and HUD bounds\n", env);
+}
+
 static void check_above_fronts(const char* env) {
 	setup_floor(tiles_0_empty, tiles_0_empty, 2, 0);
 	level.roomlinks[0].up = 2;
 	level.roomlinks[1].down = 1;
 	load_room_links();
 	render_full_floor();
-	SDL_Surface* empty = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
+	SDL_Surface* empty = SDL_ConvertSurfaceFormat(onscreen_surface_, SDL_PIXELFORMAT_ARGB8888, 0);
 	assert(empty);
 	const byte tiles[10] = {tiles_1_floor, tiles_0_empty, tiles_6_closer, tiles_15_opener,
 		tiles_11_loose, tiles_0_empty, tiles_5_stuck, tiles_3_pillar, tiles_0_empty, tiles_19_torch};
 	memcpy(&level.fg[30 + 20], tiles, sizeof(tiles));
 	level.bg[30 + 23] = 1;
 	render_full_floor();
-	SDL_Surface* actual = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
+	SDL_Surface* actual = SDL_ConvertSurfaceFormat(onscreen_surface_, SDL_PIXELFORMAT_ARGB8888, 0);
 	assert(actual);
 	for (int col = 0; col < 10; ++col) {
 		/* Native button fronts 296/349 end in two black rows that
@@ -340,7 +398,10 @@ static void check_above_fronts(const char* env) {
 			int changed = 0;
 			for (int x = col * 64; x < col * 64 + 64; ++x) if (a[x] != b[x]) ++changed;
 			++checks;
-			if (y < visible ? changed < 32 : changed != 0) {
+			/* A sloped right edge projects 10,8,6,4,2 pixels into
+			 * an open neighbour at the bottom of the linked room. */
+			int wedge = (col == 1 || col == 8) ? MAX(0, 10 - y * 2) : 0;
+			if (y < visible ? changed < 32 : changed != wedge) {
 				printf("FLOOR FAIL %s above tile %d col %d y %d changed %d\n", env, tiles[col], col, y, changed);
 				++failures;
 			}
@@ -408,7 +469,7 @@ static void check_chomper_above(const char *env) {
 		level.bg[54] = 0;
 		load_room_links();
 		render_full_floor();
-		SDL_Surface *s = offscreen_surface;
+		SDL_Surface *s = onscreen_surface_;
 		SDL_Surface *bare = SDL_ConvertSurface(s, s->format, 0);
 		assert(bare);
 		for (int i = 0; i < COUNT(cases); ++i) {
@@ -466,6 +527,7 @@ void check_interactive_floors(const char* output) {
 		check_debris(env);
 		check_floor_seams(env);
 		check_boundaries(env);
+		check_room_join(env);
 		check_above_fronts(env);
 		check_chomper_above(env);
 	}
@@ -1119,6 +1181,10 @@ static void check_mirror_interactions(void) {
 			char name[100];
 			snprintf(name, sizeof(name), "mirror-reflection-face%d-frame%d-x%d", facing, Kid.frame, x);
 			save_audit(offscreen_surface, name);
+			if (facing && Kid.frame == 15 && x == 126) {
+				copy_screen_rect(&rect_top);
+				save_audit(onscreen_surface_, "mirror-presented");
+			}
 			compare_people(name);
 		}
 	}

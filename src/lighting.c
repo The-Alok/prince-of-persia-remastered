@@ -22,6 +22,8 @@ The authors of this program may be contacted at https://forum.princed.org
 
 #ifdef USE_LIGHTING
 
+static int room_inset;
+
 // The light field is presentation-only. It never touches the gameplay surfaces
 // used for dirty rectangles, screenshots of entire levels or replay state.
 enum { LIGHT_W=640, LIGHT_H=384, RADIUS=142 };
@@ -111,6 +113,7 @@ bool compose_room_preview(SDL_Surface *source, SDL_Surface *dest, Uint32 ticks) 
 	    dest->w!=source->w || dest->h!=source->h || dest->format->format!=SDL_PIXELFORMAT_RGB24 ||
 	    !drawn_room || drawn_room>ROOMCOUNT || current_level<1 || current_level>14 ||
 	    start_level<0 || is_cutscene || is_ending_sequence || is_blind_mode || is_global_fading) return false;
+	room_inset=uses_mac_native_full() ? NATIVE_EDGE_HEIGHT : 0;
 	bool palace=custom->tbl_level_type[current_level]!=0;
 	int flames=collect_flames(ticks);
 	bool lit=warm_torchlight && flames;
@@ -119,7 +122,9 @@ bool compose_room_preview(SDL_Surface *source, SDL_Surface *dest, Uint32 ticks) 
 	if (SDL_BlitSurface(source,NULL,dest,NULL)!=0) return false;
 	if (SDL_MUSTLOCK(dest) && SDL_LockSurface(dest)!=0) return false;
 	if (lit || ambient_lighting) for (int y=0;y<LIGHT_H;y++) {
-		byte *p=(byte*)dest->pixels+y*dest->pitch;
+		int dy=y+(upside_down ? -room_inset : room_inset);
+		if (dy<0 || dy>=LIGHT_H) continue;
+		byte *p=(byte*)dest->pixels+dy*dest->pitch;
 		for (int x=0;x<LIGHT_W;x++,p+=3) {
 			int a=lit ? energy[y][x] : 0;
 			if (ambient_lighting) apply_ambient(p,x,upside_down?LIGHT_H-1-y:y,palace,a);

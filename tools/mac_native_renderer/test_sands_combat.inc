@@ -24,6 +24,30 @@ static void sands_grip_point(midtable_type* m,int x,int y,int* px,int* py) {
 static SDL_Surface* sands_stow_expected(sands_grip_case* c,midtable_type* body) {
 	char path[160];snprintf(path,sizeof(path),".build/sands-time/stow-art/%d.png",c->body);
 	SDL_Surface* image=IMG_Load(path);assert(image);
+	// Independent reference colors for the six accessory composites. All
+	// other pixels, including the moving hand, still compare byte for byte.
+	SDL_Surface *rgba=SDL_ConvertSurfaceFormat(image,SDL_PIXELFORMAT_ARGB8888,0); assert(rgba);
+	SDL_FreeSurface(image); image=rgba;
+	for (int y=0;y<image->h;y++) for(int x=0;x<image->w;x++) {
+		Uint32 *p=(Uint32*)((byte*)image->pixels+y*image->pitch)+x;
+		if (!(*p>>24)) continue;
+		// 572 has a single black eye pixel outside the accessory.
+		if (c->body==572 && x==20 && y==10) continue;
+		switch (*p & 0xffffff) {
+			case 0xdce0e5: *p=0xfff5fcff; break;
+			case 0x64676d: *p=0xff8baec6; break;
+			case 0x9b9986: *p=0xffc3d7e6; break;
+			case 0x4e422e: *p=0xff8299a8; break;
+			case 0x2d271b: *p=0xff59748b; break;
+			case 0x050505: *p=0xff6889a3; break;
+			case 0x0d0a06: *p=0xff967039; break;
+			case 0x887040: *p=0xffe4af52; break;
+			case 0x231609: *p=0xff996227; break;
+			case 0x000004: *p=0xff65462b; break;
+			case 0x010101: *p=0xff735230; break;
+			case 0: *p=0xff52687a; break;
+		}
+	}
 	FILE* f=fopen(".build/sands-time/stow-art/origins.bin","rb");assert(f);short fields[3],ox=0,oy=0;int found=0;
 	while(fread(fields,sizeof(fields),1,f)==1) if(SDL_SwapLE16(fields[0])==c->body) {
 		ox=(short)SDL_SwapLE16(fields[1]);oy=(short)SDL_SwapLE16(fields[2]);found=1;break;

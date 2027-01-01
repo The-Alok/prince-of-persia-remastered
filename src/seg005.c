@@ -211,6 +211,7 @@ void land() {
 		play_sound(sound_0_fell_to_death); // prince crashing into the floor
 		seq_id = seq_22_crushed; // dead (after falling)
 	}
+	sands_fx_land(&Char, Char.fall_y);
 	seqtbl_offset_char(seq_id);
 	play_seq();
 	Char.fall_y = 0;

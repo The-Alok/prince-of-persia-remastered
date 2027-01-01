@@ -1461,6 +1461,11 @@ enum
 #define FALLING_SPEED_MAX_FEATHER 4
 #define FALLING_SPEED_ACCEL_FEATHER 1
 #define ROOMCOUNT 24 // Max quantity of rooms for any level
+#define SDLP_RENDER_SCALE 2
+// Native rooms occupy 3 x 63 logical rows below the linked platform edge.
+#define NATIVE_ROOM_INSET (SCREEN_GAMEPLAY_HEIGHT - 3 * 63)
+#define NATIVE_EDGE_HEIGHT (NATIVE_ROOM_INSET * SDLP_RENDER_SCALE)
+#define NATIVE_EDGE_ORIGIN ((3 * 63 - NATIVE_ROOM_INSET) * SDLP_RENDER_SCALE)
 #define SCREEN_GAMEPLAY_HEIGHT 192 // Portion of the screen space dedicated to gameplay graphics
 #define JOY_AXIS_NUM 6 // Max quantity of analogue inputs on a gamepad/joystick
 #define TROBS_MAX 30

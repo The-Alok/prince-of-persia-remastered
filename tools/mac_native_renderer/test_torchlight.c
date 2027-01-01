@@ -285,7 +285,8 @@ void __wrap_check_quick_op(void) {
 		level.bg[39]=3;
 		level.fg[11]=level.fg[12]=tiles_1_floor;
 		assert(compose_room_lighting(src,dst) && memcmp(src->pixels,dst->pixels,scene));
-		assert(!memcmp((byte*)dst->pixels+230*dst->pitch,(byte*)src->pixels+230*src->pitch,154*src->pitch));
+		int floor_y = 230 + (uses_mac_native_full() ? 6 : 0);
+		assert(!memcmp((byte*)dst->pixels+floor_y*dst->pitch,(byte*)src->pixels+floor_y*src->pitch,(384-floor_y)*src->pitch));
 		level.fg[0]=tiles_20_wall;
 		assert(compose_room_lighting(src,dst) && !memcmp(src->pixels,dst->pixels,size));
 	}

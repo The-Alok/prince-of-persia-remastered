@@ -1,3 +1,4 @@
+#include "pak.h"
 /* Test-only audit. Runs last: load_intro replaces the scene sprite tables. */
 extern short hourglass_state, hourglass_sandflow, princess_torch_frame[2], which_torch;
 extern short cutscene_frame_time, cutscene_wait_frames;
@@ -39,13 +40,43 @@ static void cut_ignore_stars(SDL_Surface* expected, SDL_Surface* actual) {
  }
 }
 
+static void cut_sands_fire(SDL_Surface *dst,int side) {
+ int frame=princess_torch_frame[side],size=0;
+ byte *coverage=load_data_from_pak("PALFLAME",151,"fal",&size);
+ SDL_Surface *src=load_image_from_pak("PALFLAME",151+frame);
+ assert(coverage && size==10044 && src && frame>=0 && frame<9);
+ SDL_Surface *rgb=SDL_ConvertSurfaceFormat(src,SDL_PIXELFORMAT_ARGB8888,0);
+ assert(rgb);
+ int bright=0;
+ for (int y=0;y<36;y++) for (int x=0;x<31;x++) {
+  int a=coverage[1116*frame+31*y+x];
+  if (!a) continue;
+  Uint32 f=((Uint32*)((byte*)rgb->pixels+y*rgb->pitch))[x];
+  Uint32 *p=(Uint32*)((byte*)dst->pixels+(229-35+y)*dst->pitch)+(side?588:164)-15+x;
+  Uint32 result=0xff000000;
+  for (int k=0;k<=16;k+=8) {
+   int value=((f>>k)&255)+((*p>>k)&255)*(255-a)/255;
+   result|=(Uint32)MIN(255,value)<<k;
+  }
+  *p=result;
+  if (y>=27 && ((result>>16)&255)>200) bright++;
+ }
+ cut_check(bright>5,"visible fire at bowl");
+ SDL_FreeSurface(rgb); SDL_FreeSurface(src); free(coverage);
+}
+
 static void cut_prop_oracle(int state, int flow) {
  /* Independent source PNG composition in physical 640x400 pixels. CODE 3
   * $1D30/$2512/$2578 and SHPD origins, not submitted render tables. */
  SDL_Surface* expected=SDL_ConvertSurfaceFormat(cut_source[0],SDL_PIXELFORMAT_ARGB8888,0);
  assert(expected);
- cut_stamp(expected,13+princess_torch_frame[0]%3,156,213);
- cut_stamp(expected,13+princess_torch_frame[1]%3,580,213);
+ if (uses_sands_time()) {
+  cut_sands_fire(expected,0);
+  cut_sands_fire(expected,1);
+ } else {
+  cut_stamp(expected,13+princess_torch_frame[0]%3,156,213);
+  cut_stamp(expected,13+princess_torch_frame[1]%3,580,213);
+ }
  if (!(state>=7 && flow>=0) && state) cut_stamp(expected,state+2,297,284);
  cut_stamp(expected,2,473,219);
  if (state<7 && flow>=0) {

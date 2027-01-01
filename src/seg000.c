@@ -493,6 +493,7 @@ int quick_save(void) {
 }
 
 void restore_room_after_quick_load() {
+	sands_fx_reset();
 	stats_interrupt();
 	rewind_reset();
 	int temp1 = curr_guard_color;
@@ -1010,6 +1011,7 @@ int process_key() {
 
 // seg000:08EB
 void play_frame() {
+	sands_fx_step();
 	int previous_room=Kid.room;
 	// play feather fall music if there is more than 1 second of feather fall left
 	if (fixes->fix_quicksave_during_feather && is_feather_fall >= 10 && !check_sound_playing()) {
@@ -1022,6 +1024,7 @@ void play_frame() {
 	// if level is restarted, return immediately
 	if (play_kid_frame()) return;
 	play_guard_frame();
+	sands_fx_movement();
 	if (0 == resurrect_time) {
 		check_sword_hurting();
 		check_sword_hurt();
@@ -1254,6 +1257,7 @@ const char*const tbl_envir_gr[] = {"", "C", "C", "E", "E", "V"};
 const char*const tbl_envir_ki[] = {"DUNGEON", "PALACE"};
 // seg000:0D20
 void load_lev_spr(int level) {
+	sands_fx_reset();
 	dat_type* dathandle;
 	short guardtype;
 	char filename[20];
@@ -1565,7 +1569,7 @@ static bool uses_native_flasks(void) {
 const rect_type* bottom_text_rect(void) {
 	/* Reserve ten flasks per side. At 8 logical pixels each the original
 	 * 70-pixel margins let timer updates overwrite slots nine and ten. */
-	static const rect_type native_footer = {193, 80, 202, 240};
+	static const rect_type native_footer = {192, 80, 200, 240};
 	return uses_native_flasks() ? &native_footer : &rect_bottom_text;
 }
 
@@ -2028,8 +2032,7 @@ void read_keyb_control() {
 int showmessage_any_key(char *text,int arg_4,void *arg_0) {
 	word key;
 	rect_type rect;
-	method_1_blit_rect(offscreen_surface, onscreen_surface_, &copyprot_dialog->peel_rect, &copyprot_dialog->peel_rect, 0);
-	draw_dialog_frame(copyprot_dialog);
+	draw_message_frame();
 	shrink2_rect(&rect, &copyprot_dialog->text_rect, 2, 1);
 	show_text_with_color(&rect, 0, 0, text, color_15_brightwhite);
 	clear_kbd_buf();
@@ -2073,17 +2076,13 @@ void redefine_keys() {
 
 // seg000:156D
 void copy_screen_rect(const rect_type* source_rect_ptr) {
-	const rect_type* target_rect_ptr;
-	rect_type target_rect;
+	rect_type rect = *source_rect_ptr;
 	if (upside_down) {
-		target_rect_ptr = &target_rect;
-		/**target_rect_ptr*/target_rect = *source_rect_ptr;
-		/*target_rect_ptr->*/target_rect.top = SCREEN_GAMEPLAY_HEIGHT - source_rect_ptr->bottom;
-		/*target_rect_ptr->*/target_rect.bottom = SCREEN_GAMEPLAY_HEIGHT - source_rect_ptr->top;
-	} else {
-		target_rect_ptr = source_rect_ptr;
+		rect.top = SCREEN_GAMEPLAY_HEIGHT - source_rect_ptr->bottom;
+		rect.bottom = SCREEN_GAMEPLAY_HEIGHT - source_rect_ptr->top;
 	}
-	method_1_blit_rect(onscreen_surface_, offscreen_surface, target_rect_ptr, target_rect_ptr, 0);
+	if (!mac_copy_room_rect(&rect, false))
+		method_1_blit_rect(onscreen_surface_, offscreen_surface, &rect, &rect, 0);
 }
 
 // seg000:15E9

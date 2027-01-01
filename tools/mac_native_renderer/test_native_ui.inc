@@ -185,23 +185,36 @@ static void ui_settings_navigation(void) {
 }
 
 static void ui_text_menu_dialog(void) {
-	const char* messages[]={"LEVEL 4","60 MINUTES LEFT","GAME PAUSED","QUICKSAVE","TIME HAS EXPIRED!","WORD 12 LINE 3 PAGE 10"};
+	const char* messages[]={"LEVEL 4","60 MINUTES LEFT","GAME PAUSED","QUICKSAVE","TIME HAS EXPIRED!","WORD 12 LINE 3 PAGE 10",
+	                        "F4 Retry   F5 Rewind","Press Button to Continue","F4 Retry"};
 	for (unsigned i=0;i<sizeof(messages)/sizeof(*messages);++i) {
 		ui_fill(onscreen_surface_,0x142638); current_target_surface=onscreen_surface_;
 		display_text_bottom(messages[i]);
 		int ink=0,escaped=0;
 		for (int y=0;y<400;++y) for (int x=0;x<640;++x) {
 			Uint32 c=ui_pixel(onscreen_surface_,x,y)&0xffffff;
-			if (x>=160 && x<480 && y>=386) ink+=c!=0 && c!=0x142638;
+			if (x>=160 && x<480 && y>=384) {
+				ink+=c!=0 && c!=0x142638;
+				if ((y==384 || y==399) && c!=0) ++escaped;
+			}
 			else escaped+=c!=0x142638;
 		}
 		ui_check(ink>0 && !escaped,"bottom message visible and confined to footer");
 		char name[60]; snprintf(name,sizeof(name),"ui-bottom-message-%u",i); save_audit(onscreen_surface_,name);
 		erase_bottom_text(0); int cleared=1;
-		for (int y=386;y<400;++y) for (int x=160;x<480;++x)
+		for (int y=384;y<400;++y) for (int x=160;x<480;++x)
 			if (ui_pixel(onscreen_surface_,x,y)&0xffffff) cleared=0;
 		ui_check(cleared,"erasing bottom message clears glyphs");
 	}
+	/* The tail of y used to disappear below the screen. Compare it
+	 * against the normal baseline within this same mixed-case line. */
+	display_text_bottom("Fy");
+	int f_last=0, y_last=0;
+	for (int y=384;y<400;++y) for (int x=160;x<480;++x)
+		if (ui_pixel(onscreen_surface_,x,y)&0xffffff) {
+			if (x<320) f_last=y; else y_last=y;
+		}
+	ui_check(f_last>384 && y_last>=f_last+2 && y_last<399,"complete descender with bottom margin");
 	// Isolate the overlay from animated atmosphere. The live-effects checks
 	// run against a real room in test_menus.c.
 	byte warm=warm_torchlight,dust=dust_and_embers,weather=drips_and_sunbeams,ambient=ambient_lighting;

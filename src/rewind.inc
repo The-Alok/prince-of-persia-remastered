@@ -55,6 +55,7 @@ static int rewind_field(void *data,size_t size) {
 }
 
 static void restore_history(void) {
+	sands_fx_reset();
 	stats_interrupt();
 	stop_sounds();
 	next_sound=-1;

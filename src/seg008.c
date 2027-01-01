@@ -879,42 +879,107 @@ static void mac_draw_other_overlay_exact(void) {
 	}
 }
 
-static void mac_draw_above_front(word visible_room) {
-	/* A native front normally ends at draw_main_y. In the partial row this
-	 * is -1, hiding the entire platform. Use draw_bottom_y (2) here, exposing
-	 * three logical rows (six physical pixels), with the original SHPD origin.
-	 * Pillars, torches and pickups share the ordinary floor front. */
-	mac_floor_state_type state;
-	int id = tile_table[tiles_1_floor].bottom_id;
-	if (mac_get_floor_state(curr_tile, curr_modifier, &state)) {
-		id = state.front_id;
-	} else if (curr_tile >= COUNT(tile_table) || tile_table[curr_tile].bottom_id != id) {
+/* The last six physical scanlines of the linked room belong above row
+ * zero. Give them an independent target so neither a top-row actor nor
+ * a foreground wall can overwrite the platform. Reuse the native BACK
+ * and FORE entries, including wall fills, SHPD origins and plate poses. */
+static byte room_edge[NATIVE_EDGE_HEIGHT][640 * 3];
+static int edge_first[2], edge_end[2];
+static bool edge_pending;
+
+static void mac_queue_room_edge(bool full) {
+	bool redraw = full;
+	for (int col = 0; col < 10; ++col) {
+		if (redraw_frames_above[col] && !full) {
+			--redraw_frames_above[col];
+			redraw = true;
+		}
+	}
+	if (!redraw) return;
+	edge_pending = true;
+	edge_first[0] = backtable_count;
+	edge_first[1] = foretable_count;
+	draw_main_y = NATIVE_ROOM_INSET - 1;
+	draw_bottom_y = draw_main_y + 3;
+	for (drawn_col = 0; drawn_col < 10; ++drawn_col) {
+		load_curr_and_left_tile();
+		mac_draw_left_floor_overhang();
+		mac_draw_below_gate_top();
+		mac_draw_left_other_overhang();
 		mac_draw_current_floor_front();
-		return;
+		mac_draw_current_foreground();
 	}
-	/* A chomper straddles BACK and FORE. Draw the platform edge over
-	 * both halves. The upper room's down link may be missing or point
-	 * elsewhere, so use the actual visible room even at the level edge. */
-	if (visible_room && visible_room <= ROOMCOUNT &&
-	    (level.fg[(visible_room - 1) * 30 + drawn_col] & 31) == tiles_18_chomper) {
-		mac_add_fore_anchor_exact(id_chtab_6_environment, id, draw_xh * 8,
-		                          draw_bottom_y, blitters_10h_transp);
-		return;
-	}
-	/* Other fronts follow airborne MID redraws (including torch mattes)
-	 * but remain behind foreground pillars, gate posts and walls. */
-	mac_add_mid_anchor_exact(id_chtab_6_environment, id, draw_xh * 8,
-	                         draw_bottom_y, blitters_10h_transp, 0);
+	edge_end[0] = backtable_count;
+	edge_end[1] = foretable_count;
+	draw_main_y = -1;
+	draw_bottom_y = 2;
 }
 
-static void mac_draw_tile_above_exact(word visible_room) {
-	/* Match SDLPoP's above-room partial draw: only pieces that can protrude into
-	 * the visible room are submitted. Exact origins still allow odd-pixel edges. */
-	mac_draw_left_floor_overhang();
-	mac_draw_below_gate_top();
-	mac_draw_left_other_overhang();
-	mac_draw_above_front(visible_room);
-	mac_draw_current_foreground();
+static void mac_render_room_edge(void) {
+	surface_type *edge = SDL_CreateRGBSurfaceWithFormatFrom(room_edge, 640, NATIVE_EDGE_HEIGHT,
+	                                  24, sizeof(room_edge[0]), SDL_PIXELFORMAT_RGB24);
+	if (!edge) return;
+	surface_type *saved = current_target_surface;
+	int dirty = need_drects;
+	need_drects = 0;
+	current_target_surface = edge;
+	rect_type strip = {0, 0, NATIVE_ROOM_INSET, 320};
+	if (!sands_draw_dungeon_backdrop(&strip)) SDL_FillRect(edge, NULL, 0);
+	for (int layer = 0; layer < 2; ++layer)
+		for (int i = edge_first[layer]; i < edge_end[layer]; ++i)
+			draw_back_fore(layer, i);
+	current_target_surface = saved;
+	need_drects = dirty;
+	if (dirty) add_drect(&strip);
+	SDL_FreeSurface(edge);
+}
+
+static void mac_copy_room_edge(const rect_type *dirty, bool transparent) {
+	/* The screen and strip are RGB24. Respect the screen clip and copy
+	 * only the horizontal extent of the requested logical rectangle. */
+	surface_type *screen = onscreen_surface_;
+	SDL_Rect clip;
+	SDL_GetClipRect(screen, &clip);
+	int left = MAX(clip.x, dirty->left * SDLP_RENDER_SCALE);
+	int right = MIN(clip.x + clip.w, dirty->right * SDLP_RENDER_SCALE);
+	if (left >= right) return;
+	for (int y = 0; y < NATIVE_EDGE_HEIGHT; ++y) {
+		int dest = upside_down ? SCREEN_GAMEPLAY_HEIGHT * SDLP_RENDER_SCALE - 1 - y : y;
+		if (dest < clip.y || dest >= clip.y + clip.h) continue;
+		byte *dst = (byte *)screen->pixels + dest * screen->pitch + left * 3;
+		const byte *src = room_edge[y] + left * 3;
+		if (!transparent) {
+			memcpy(dst, src, (right - left) * 3);
+		} else {
+			/* Match the black color key used for the rest of the flash. */
+			for (int x = left; x < right; ++x, dst += 3, src += 3)
+				if (src[0] || src[1] || src[2]) memcpy(dst, src, 3);
+		}
+	}
+}
+
+/* Both dirty updates and palette flashes copy the same 189 logical
+ * room rows. The caller has already flipped the surface and rectangle
+ * when needed. Leave cutscenes and the other packs on their own paths. */
+bool mac_copy_room_rect(const rect_type *rect, bool transparent) {
+	if (!uses_mac_native_full() || is_cutscene ||
+	    offscreen_surface->h != SCREEN_GAMEPLAY_HEIGHT * SDLP_RENDER_SCALE) return false;
+
+	rect_type src = *rect;
+	int dy = upside_down ? -NATIVE_ROOM_INSET : NATIVE_ROOM_INSET;
+	src.top = MAX(src.top, MAX(0, -dy));
+	src.bottom = MIN(src.bottom, SCREEN_GAMEPLAY_HEIGHT - MAX(0, dy));
+	if (src.top < src.bottom) {
+		rect_type dest = src;
+		dest.top += dy;
+		dest.bottom += dy;
+		method_1_blit_rect(onscreen_surface_, offscreen_surface, &dest, &src,
+		                   transparent ? blitters_10h_transp : blitters_0_no_transp);
+	}
+	if (upside_down ? rect->bottom > SCREEN_GAMEPLAY_HEIGHT - NATIVE_ROOM_INSET
+	                : rect->top < NATIVE_ROOM_INSET)
+		mac_copy_room_edge(rect, transparent);
+	return true;
 }
 
 // seg008:0006
@@ -987,11 +1052,13 @@ void draw_room() {
 	load_leftroom();
 	drawn_row = 2;
 	load_rowbelow();
-	for (drawn_col = 0; drawn_col < 10; ++drawn_col) {
+	if (uses_mac_native_full()) {
+		mac_queue_room_edge(true);
+	} else for (drawn_col = 0; drawn_col < 10; ++drawn_col) {
 		load_curr_and_left_tile();
 		draw_main_y = -1;
 		draw_bottom_y = 2;
-		draw_tile_aboveroom(saved_room);
+		draw_tile_aboveroom();
 	}
 	drawn_room = saved_room;
 	load_room_links();
@@ -1015,11 +1082,7 @@ void draw_tile() {
 }
 
 // seg008:01F2
-void draw_tile_aboveroom(word visible_room) {
-	if (uses_mac_native_full()) {
-		mac_draw_tile_above_exact(visible_room);
-		return;
-	}
+void draw_tile_aboveroom(void) {
 	draw_tile_floorright();
 	draw_tile_anim_topright();
 	draw_tile_right();
@@ -1057,8 +1120,8 @@ void redraw_needed(short tilepos) {
 			 * being redundantly re-submitted while preserving pillar depth. */
 			redraw_mac_fore = 1;
 		}
-		/* Restore the top strip after its background, then keep the
-		 * foreground (pillars, gate posts and walls) in front of it. */
+		/* Retain the refresh dependencies for the partial upper row,
+		 * including gate caps and one-way room links. */
 		if (drawn_row == 0) {
 			bool torch_overlay = redraw_mac_other_overlay &&
 			                     (tile_left == tiles_19_torch || tile_left == tiles_30_torch_with_debris);
@@ -1145,13 +1208,9 @@ void redraw_needed(short tilepos) {
 }
 
 // seg008:02C1
-void redraw_needed_above(int column, word visible_room) {
+void redraw_needed_above(int column) {
 	if (redraw_frames_above[column] != 0) {
 		--redraw_frames_above[column];
-		if (uses_mac_native_full()) {
-			mac_draw_tile_above_exact(visible_room);
-			return;
-		}
 #ifdef FIX_BIGPILLAR_JUMP_UP
 		if (curr_tile != tiles_9_bigpillar_top)
 #endif
@@ -1869,6 +1928,7 @@ int add_foretable(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int b
 #ifdef USE_LIGHTING
 #include "character_shadows.inc"
 #endif
+#include "sands_effects.inc"
 
 // seg008:113A
 static int add_midtable_offset(short chtab_id, int id, sbyte xh, sbyte xl, int ybottom, int blit, byte peel,
@@ -1971,7 +2031,8 @@ static void sands_draw_wall_fill(int x, int y, int w, int h, Uint32 rgb) {
 	if (SDL_IntersectRect(&saved, &rect, &clip)) {
 		SDL_SetClipRect(current_target_surface, &clip);
 		int first_x = x - ((x % texture->w + texture->w) % texture->w);
-		int first_y = y - (((y+2) % texture->h + texture->h) % texture->h);
+		int origin = current_target_surface->h == NATIVE_EDGE_HEIGHT ? NATIVE_EDGE_ORIGIN : 0;
+		int first_y = y - (((origin+y+2) % texture->h + texture->h) % texture->h);
 		for (int yy = first_y; yy < y + h; yy += texture->h)
 			for (int xx = first_x; xx < x + w; xx += texture->w)
 				draw_native_image_physical(texture, xx, yy);
@@ -1985,6 +2046,8 @@ static void sands_draw_wall_fill(int x, int y, int w, int h, Uint32 rgb) {
 void draw_table(int which_table) {
 	short count = table_counts[which_table];
 	for (short index = 0; index < count; ++index) {
+		if (edge_pending && which_table < 2 && index >= edge_first[which_table] &&
+		    index < edge_end[which_table]) continue;
 		if (which_table == 3) {
 			draw_mid(index);
 		} else {
@@ -2004,6 +2067,37 @@ void draw_wipes(int which) {
 }
 
 // seg008:133B
+// Sands PV951 has narrower bowls at physical (164,229) and (588,229).
+// Composite the nine premultiplied palace flames over the current sky,
+// before actors. The gameplay palace backdrop isn't loaded in the intro.
+static bool sands_princess_fire(int side) {
+	extern short princess_torch_frame[2];
+	int frame=princess_torch_frame[side], size=0;
+	SDL_Surface *dst=current_target_surface;
+	if (frame<0 || frame>=9 || dst->format->format!=SDL_PIXELFORMAT_RGB24 ||
+	    dst->w!=640 || dst->h!=400) return false;
+	byte *alpha=load_data_from_pak("PALFLAME",151,"fal",&size);
+	SDL_Surface *src=load_image_from_pak("PALFLAME",151+frame);
+	bool valid=alpha && size==9*31*36 && src && src->w==31 && src->h==36;
+	if (valid) {
+		SDL_Rect flame={side ? 573 : 149,194,31,36}, area;
+		SDL_IntersectRect(&flame,&dst->clip_rect,&area);
+		for (int y=area.y;y<area.y+area.h;y++) for (int x=area.x;x<area.x+area.w;x++) {
+			int u=x-flame.x, v=y-flame.y;
+			int a=alpha[(frame*36+v)*31+u];
+			if (!a) continue;
+			SDL_Color c=src->format->palette->colors[((byte*)src->pixels)[v*src->pitch+u]];
+			byte *p=(byte*)dst->pixels+y*dst->pitch+3*x;
+			p[0]=MIN(255,c.r+p[0]*(255-a)/255);
+			p[1]=MIN(255,c.g+p[1]*(255-a)/255);
+			p[2]=MIN(255,c.b+p[2]*(255-a)/255);
+		}
+	}
+	SDL_FreeSurface(src);
+	free(alpha);
+	return valid;
+}
+
 void draw_back_fore(int which_table,int index) {
 	image_type* image;
 	image_type* mask;
@@ -2018,6 +2112,9 @@ void draw_back_fore(int which_table,int index) {
 		                          table_entry->physical_w, table_entry->physical_h, table_entry->fill_rgb);
 		return;
 	}
+	if (is_cutscene && table_entry->chtab_id==id_chtab_8_princessroom &&
+	    table_entry->id>=12 && table_entry->id<=14 && uses_sands_time() &&
+	    sands_princess_fire(table_entry->physical_x>=320)) return;
 	image = mask = get_image(table_entry->chtab_id, table_entry->id);
 	/*
 	if ((graphics_mode == gmCga || graphics_mode == gmHgaHerc) &&
@@ -2055,6 +2152,10 @@ void draw_back_fore(int which_table,int index) {
 		    !(table_entry->chtab_id == id_chtab_7_environmentwall && table_entry->id >= 2 && table_entry->id < 10 &&
 		      sands_draw_dungeon_wall(image, table_entry->physical_x, table_entry->physical_y, table_entry->blit)))
 			draw_native_image_physical_blit(image, table_entry->physical_x, table_entry->physical_y, table_entry->blit);
+		// Closed jaw, resources 301 and 306. Preserve the blood and paving.
+		if (table_entry->chtab_id == id_chtab_6_environment &&
+		    (table_entry->id == 100 || table_entry->id == 105))
+			fx_polish(image, table_entry->physical_x, table_entry->physical_y, STEEL_JAW, false);
 		if (which_table == 1 && table_entry->chtab_id == id_chtab_7_environmentwall &&
 		    (table_entry->id == 3 || table_entry->id == 5 || table_entry->id == 7 || table_entry->id == 9))
 			sands_draw_dungeon_frieze(table_entry->physical_x, table_entry->physical_y);
@@ -2410,10 +2511,12 @@ void draw_mid(int index) {
 			add_peel(round_xpos_to_byte(left, 0), round_xpos_to_byte(right, 1), top, bottom - top);
 		}
 		draw_native_image_physical_blit(image, physical_x, physical_y, blit);
+		fx_draw_weapon(image, physical_x, physical_y, chtab_id, sheathed_image != NULL, blit_flip != 0);
 #ifdef USE_LIGHTING
 		if (midtable_entry->shadow_row)
 			shade_actor(image, physical_x, physical_y, midtable_entry->shadow_row - 1);
 #endif
+		fx_parry_reflection(image,physical_x,physical_y,chtab_id);
 	} else {
 		if (chtab_id == id_chtab_2_kid && !native_actor) {
 			/* Indexed actors are drawn in 320x200 units. */
@@ -2787,11 +2890,13 @@ void redraw_needed_tiles() {
 	load_leftroom();
 	drawn_row = 2;
 	load_rowbelow();
-	for (drawn_col = 0; drawn_col < 10; ++drawn_col) {
+	if (uses_mac_native_full()) {
+		mac_queue_room_edge(false);
+	} else for (drawn_col = 0; drawn_col < 10; ++drawn_col) {
 		load_curr_and_left_tile();
 		draw_main_y = -1;
 		draw_bottom_y = 2;
-		redraw_needed_above(drawn_col, saved_drawn_room);
+		redraw_needed_above(drawn_col);
 	}
 	drawn_room = saved_drawn_room;
 	load_room_links();
@@ -2839,10 +2944,15 @@ void draw_tables() {
 #ifdef USE_LIGHTING
 	if (dynamic_character_shadows) draw_character_shadows();
 #endif
+	draw_sands_fx(true);
 	draw_table(3); // midtable
+	draw_sands_fx(false);
 	draw_wipes(1);
 	draw_table(1); // foretable
-	sands_draw_dungeon_lower_bridge();
+	if (edge_pending) {
+		mac_render_room_edge();
+		edge_pending = false;
+	}
 	sands_end_dungeon_pass();
 	if (uses_mac_native_full()) reset_clip_rect();
 	current_target_surface = onscreen_surface_;
@@ -3206,7 +3316,7 @@ void draw_people() {
 void draw_kid() {
 	if (Kid.room != 0 && Kid.room == drawn_room) {
 		add_kid_to_objtable();
-		if (hitp_delta < 0) {
+		if (hitp_delta < 0 && !fx_replaces_hit(Kid.charid)) {
 			draw_hurt_splash();
 		}
 		add_sword_to_objtable();
@@ -3217,7 +3327,7 @@ void draw_kid() {
 void draw_guard() {
 	if (Guard.direction != dir_56_none && Guard.room == drawn_room) {
 		add_guard_to_objtable();
-		if (guardhp_delta < 0) {
+		if (guardhp_delta < 0 && !fx_replaces_hit(Guard.charid)) {
 			draw_hurt_splash();
 		}
 		add_sword_to_objtable();
@@ -3574,12 +3684,52 @@ void free_peels() {
 }
 
 
+#ifdef USE_TEXT
+/* The font has seven rows above the baseline and two below it. Render
+ * on a taller canvas first so the tails of g, p and y survive the HUD
+ * boundary. Trim blank rows before fitting the line between the flasks. */
+static void draw_footer_line(const rect_type *footer, const char *text) {
+	int width = get_line_width(text, (int)strlen(text));
+	if (width <= 0) return;
+	rect_type line = {0, 0, 12, width};
+	SDL_Surface *canvas = make_offscreen_buffer(&line);
+	if (!canvas) return;
+	SDL_Surface *saved = current_target_surface;
+	current_target_surface = canvas;
+	SDL_FillRect(canvas, NULL, 0);
+	show_text(&line, halign_left, valign_top, text);
+	current_target_surface = saved;
+
+	int top = canvas->h, bottom = 0;
+	for (int y = 0; y < canvas->h; ++y) {
+		const byte *row = (byte *)canvas->pixels + y * canvas->pitch;
+		for (int i = 0; i < canvas->w * canvas->format->BytesPerPixel; ++i) {
+			if (!row[i]) continue;
+			top = MIN(top, y);
+			bottom = y + 1;
+			break;
+		}
+	}
+	if (top < bottom) {
+		SDL_Rect src = {0, top, canvas->w, bottom-top};
+		SDL_Rect area;
+		rect_to_sdlrect(footer, &area);
+		int w = MIN(src.w, area.w), h = MIN(src.h, area.h-2);
+		SDL_Rect dest = {area.x+(area.w-w)/2, area.y+(area.h-h)/2, w, h};
+		SDL_SetSurfaceBlendMode(canvas, SDL_BLENDMODE_NONE);
+		SDL_BlitScaled(canvas, &src, saved, &dest);
+	}
+	SDL_FreeSurface(canvas);
+}
+#endif
+
 // seg008:2644
 void display_text_bottom(const char* text) {
 	const rect_type* footer = bottom_text_rect();
 	draw_rect(footer, color_0_black);
-	show_text(footer, halign_center, valign_bottom, text);
-#ifndef USE_TEXT
+#ifdef USE_TEXT
+	draw_footer_line(footer, text);
+#else
 	SDL_SetWindowTitle(window_, text);
 #endif
 }

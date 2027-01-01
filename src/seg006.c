@@ -1887,6 +1887,7 @@ void proc_get_object() {
 		flash_color = color_14_brightyellow;
 		flash_time = 8;
 	} else {
+		sands_fx_drink(pickup_obj_type);
 		switch (pickup_obj_type) {
 			case 1: // health
 				if (hitp_curr != hitp_max) {

@@ -8,7 +8,6 @@ extern const piece tile_table[31];
 
 static SDL_Surface* dungeon_backdrop;
 static SDL_Surface* dungeon_trim;
-static SDL_Surface* dungeon_lower_bridge;
 static Uint32* floor_light;
 static byte* floor_masks[170];
 static int floor_mask_sizes[170];
@@ -21,22 +20,22 @@ static byte* wall_stones;
 static byte* flame_opacity;
 static int visual_wall(int room, int col, int row);
 
-static Uint32 wall_block_hash(int course, int brick) {
+static Uint32 wall_block_hash(int room, int course, int brick) {
 	/* Private visual variation: stable on revisits, never gameplay RNG. */
-	Uint32 h = (Uint32)current_level * 0x9E3779B9u ^ (Uint32)drawn_room * 0x85EBCA6Bu ^
+	Uint32 h = (Uint32)current_level * 0x9E3779B9u ^ (Uint32)room * 0x85EBCA6Bu ^
 	           (Uint32)(course + 11) * 0xC2B2AE35u ^ (Uint32)(brick + 17) * 0x27D4EB2Fu;
 	h ^= h >> 16; h *= 0x7FEB352Du; h ^= h >> 15; h *= 0x846CA68Bu;
 	return h ^ (h >> 16);
 }
 
-static Uint32 shade_wall_block(Uint32 wall, int x, int y) {
+static Uint32 shade_wall_block(Uint32 wall, int room, int x, int y) {
 	if (!(wall >> 24) || !wall_stones) return wall;
 	/* The mask follows the CURRENT painted small-stone silhouettes. Its
 	 * broad middle course is one continuous block, not a staggered grid. */
 	int u=x%64,v=(y+2)%126;
 	if(!wall_stones[v*64+u]) return wall;
 	int course=(y+2)/126*3+(v<63 ? 0 : 2),brick=x/64;
-	Uint32 h=wall_block_hash(course,brick);
+	Uint32 h=wall_block_hash(room,course,brick);
 	if(h%7) return wall;
 	int shade=170+(h>>8)%29;
 	int r=((wall>>16)&255)*shade/255;
@@ -134,12 +133,12 @@ static SDL_Surface* light_background_cage(SDL_Surface* source,int x,int y) {
 	return lit;
 }
 
-static void hang_background_cages(void) {
+static void hang_background_cages(SDL_Rect *occupied) {
 	/* Sparse, stable scenery. All positions/sizes here are640x400 physical
 	 * pixels, not actor X280 or320x200 logical coordinates. No gameplay RNG.
 	 * Chains start offscreen at row0, or under permanent masonry above.
 	 * Loose floors/plates never serve as suspension points. */
-	Uint32 room_hash=wall_block_hash(37,53);
+	Uint32 room_hash=wall_block_hash(drawn_room,37,53);
 	if ((room_hash&1) && drawn_room!=level.start_room) return;
 	/* Keep the first stable placement, but never add a second cage. */
 	int positions[1][2],count=0,wanted=1;
@@ -158,7 +157,7 @@ static void hang_background_cages(void) {
 			int left_tile=level.fg[(drawn_room-1)*30+row*10+col-1]&31;
 			if (left_tile==tiles_19_torch || left_tile==tiles_30_torch_with_debris) continue;
 			if (count && positions[0][0]==row && abs(positions[0][1]-col)<3) continue;
-			Uint32 score=wall_block_hash(row+41,col+61);
+			Uint32 score=wall_block_hash(drawn_room,row+41,col+61);
 			if(score<best) { best=score;best_row=row;best_col=col; }
 		}
 		if(best_row<0) break;
@@ -170,45 +169,9 @@ static void hang_background_cages(void) {
 		SDL_Surface* lit=light_background_cage(cage,dest.x,dest.y);
 		if(lit) { SDL_FreeSurface(cage);cage=lit; }
 		SDL_BlitSurface(cage,NULL,dungeon_backdrop,&dest);
+		*occupied=dest;
 		SDL_FreeSurface(cage);
 	}
-}
-
-static void prepare_lower_wall_bridge(void) {
-	/* Three63-logical-pixel rows occupy378 physical pixels; gameplay/HUD
-	 * meet at384. Continue solid stone through only these six presentation
-	 * pixels, without changing native SHPD art, anchors or playable geometry. */
-	SDL_Surface* front = get_image(id_chtab_7_environmentwall, 3);
-	SDL_Surface* side = get_image(id_chtab_7_environmentwall, 0);
-	SDL_Surface* backing = load_image_from_pak("SANDART", 4);
-	if (!front || !side) { SDL_FreeSurface(backing); return; }
-	dungeon_lower_bridge = SDL_CreateRGBSurfaceWithFormat(0,640,6,32,SDL_PIXELFORMAT_ARGB8888);
-	if (!dungeon_lower_bridge) { SDL_FreeSurface(backing); return; }
-	SDL_FillRect(dungeon_lower_bridge,NULL,0);
-	for (int col=0;col<10;++col) {
-		int is_front = visual_wall(drawn_room,col,2);
-		int left = col ? drawn_room : level.roomlinks[drawn_room-1].left;
-		SDL_Surface* source = is_front ? front : visual_wall(left,col ? col-1 : 9,2) ? side : NULL;
-		if (source) {
-			if (SDL_ISPIXELFORMAT_INDEXED(source->format->format)) SDL_SetColorKey(source,SDL_TRUE,0);
-			SDL_Rect src={0,0,source->w,6}, dest={col*64,0,source->w,6};
-			SDL_BlitSurface(source,&src,dungeon_lower_bridge,&dest);
-		}
-		if (is_front) {
-			for(int y=0;y<6;++y) {
-				Uint32* output=(Uint32*)((byte*)dungeon_lower_bridge->pixels+y*dungeon_lower_bridge->pitch);
-				for(int x=col*64;x<(col+1)*64;++x) output[x]=shade_wall_block(output[x],x,378+y);
-			}
-		} else if (backing && flanked_recess(drawn_room,col,2) && platform_cap(drawn_room,col,1)) {
-			SDL_Rect src={0,0,14,6}, dest={col*64+50,0,14,6};
-			SDL_BlitSurface(backing,&src,dungeon_lower_bridge,&dest);
-		}
-	}
-	SDL_FreeSurface(backing); mark_native_resolution_image(dungeon_lower_bridge);
-}
-
-void sands_draw_dungeon_lower_bridge(void) {
-	if (dungeon_lower_bridge) draw_native_image_physical(dungeon_lower_bridge,0,378);
 }
 
 static void add_floor_reflection(int cx, int row) {
@@ -238,7 +201,6 @@ void sands_end_dungeon_pass(void) {
 	sands_end_palace_pass();
 	SDL_FreeSurface(dungeon_backdrop); dungeon_backdrop = NULL;
 	SDL_FreeSurface(dungeon_trim); dungeon_trim = NULL;
-	SDL_FreeSurface(dungeon_lower_bridge); dungeon_lower_bridge = NULL;
 	free(wall_stones); wall_stones=NULL;
 	free(flame_opacity);flame_opacity=NULL;
 	free(floor_light); floor_light = NULL;
@@ -252,6 +214,8 @@ void sands_end_dungeon_pass(void) {
 		floor_mask_sizes[i] = floor_mask_loaded[i] = 0;
 	}
 }
+
+#include "sands_cellar.inc"
 
 void sands_begin_dungeon_pass(void) {
 	sands_end_dungeon_pass();
@@ -275,9 +239,10 @@ void sands_begin_dungeon_pass(void) {
 	int flame_mask_size=0;
 	flame_opacity=load_data_from_pak("PRINCE",151,"fal",&flame_mask_size);
 	if(flame_mask_size!=31*36*9) { free(flame_opacity);flame_opacity=NULL; }
-	hang_background_cages();
+	SDL_Rect cage={0};
+	hang_background_cages(&cage);
 	close_platform_recesses();
-	prepare_lower_wall_bridge();
+	cellar_scenery(cage);
 	/* mac_draw_left_animated draws a torch in the NEXT cell, at logical
 	 * dx8/y=63-4-40, then subtracts the flame's physical SHPD origin.
 	 * Center the light on that image, not the owning map cell's center.
@@ -322,10 +287,14 @@ bool sands_draw_dungeon_wall(SDL_Surface* image, int x, int y, int blit) {
 	SDL_Surface* stone = SDL_ConvertSurfaceFormat(image, SDL_PIXELFORMAT_ARGB8888, 0);
 	if (!stone) return false;
 	if (SDL_LockSurface(stone) != 0) { SDL_FreeSurface(stone); return false; }
-	for (int yy = MAX(0, -y); yy < MIN(image->h, 384-y); ++yy) {
+	/* The overhead strip shows the linked room's last course of stone. */
+	bool edge = current_target_surface->h == NATIVE_EDGE_HEIGHT;
+	int room = edge ? room_A : drawn_room;
+	int origin = edge ? NATIVE_EDGE_ORIGIN : 0;
+	for (int yy = MAX(0, -y); yy < MIN(image->h, current_target_surface->h-y); ++yy) {
 		Uint32* output = (Uint32*)((byte*)stone->pixels + yy * stone->pitch);
 		for (int xx = MAX(0, -x); xx < MIN(image->w, 640-x); ++xx) {
-			output[xx] = shade_wall_block(output[xx],x+xx,y+yy);
+			output[xx] = shade_wall_block(output[xx],room,x+xx,origin+y+yy);
 		}
 	}
 	SDL_UnlockSurface(stone); mark_native_resolution_image(stone);
@@ -430,13 +399,14 @@ bool sands_draw_dungeon_flame(SDL_Surface* image, int rid, int x, int y) {
 	                    flame_opacity+(rid-151)*31*36 : NULL;
 	for (int yy = 0; yy < flame->h; ++yy) {
 		Uint32* pixels = (Uint32*)((byte*)flame->pixels + yy * flame->pitch);
+		int shift = sands_bend_flame(pixels, flame->w, x, y, yy);
 		for (int xx = 0; xx < flame->w; ++xx) {
 			Uint32 background=sands_dungeon_backdrop_pixel(x+xx,y+yy),p=pixels[xx];
 			if(opacity) {
 				/* Asset RGB is premultiplied. Refill the clearing matte and
 				 * blend translucent edges against the actual lit rear wall,
 				 * without a black fringe or stale preceding flame pixels. */
-				int a=opacity[yy*31+xx];
+				int a = xx-shift < 0 || xx-shift >= 31 ? 0 : opacity[yy*31+xx-shift];
 				int r=MIN(255,((p>>16)&255)+((background>>16)&255)*(255-a)/255);
 				int g=MIN(255,((p>>8)&255)+((background>>8)&255)*(255-a)/255);
 				int b=MIN(255,(p&255)+(background&255)*(255-a)/255);

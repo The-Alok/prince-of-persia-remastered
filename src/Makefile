@@ -53,7 +53,7 @@ mac_archive.o: third_party/libxad/stuffit.inc third_party/libxad/compress.inc
 
 launcher.o: launcher_packs.inc pack_catalog.h pack_install.h
 pack_install.o: pack_install.h pack_downloads.inc
-pak.o: pack_catalog.h
+pak.o: pack_catalog.h sands_steel.inc
 
 seg000.o: save_slots.inc
 menu.o: slot_menu.inc quickload_hold.inc
@@ -76,5 +76,6 @@ menu.o: trial_menu.inc
 menu.o: statistics_menu.inc achievement_menu.inc
 menu.o: map_menu.inc
 seg009.o: ambience.inc
-seg008.o: character_shadows.inc
+seg008.o: character_shadows.inc sands_effects.inc
 lighting.o: ambient_lighting.inc room_particles.inc room_weather.inc
+sands_dungeon.o: sands_cellar.inc

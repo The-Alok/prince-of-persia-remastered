@@ -551,6 +551,33 @@ static void check_sands_dungeon_backdrop(void) {
 	}
 	assert(cage_rooms>=6 && cage_rooms<24);
 	printf("PASS: hanging cages sparse in%d/24 rooms; at most ONE per room, stable redraws, map/RNG preserved\n",cage_rooms);
+	// Substituting a hazard for a supporting tile must suppress the whole
+	// painting without changing any pixels outside its reserved rectangle.
+	const int rooms[]={1,3,9}, centers[]={352,503,505};
+	for (int i=0;i<3;i++) {
+		drawn_room=rooms[i];
+		int row=i!=0, pos=(drawn_room-1)*30+10*row, cx=centers[i], radius=i ? 52 : 78;
+		memset(level.fg+pos,tiles_1_floor,10);
+		level_type before=level;
+		sands_begin_dungeon_pass();
+		assert(!memcmp(&before,&level,sizeof(level)) && random_seed==seed);
+		sands_draw_dungeon_backdrop(&rect_top);
+		level.fg[pos+cx/64]=tiles_2_spike;
+		sands_begin_dungeon_pass();
+		int changed=0;
+		for (int y=0;y<384;y++) for (int x=0;x<640;x++) {
+			if (read_rgb(canvas,x,y)==sands_dungeon_backdrop_pixel(x,y)) continue;
+			assert(abs(x-cx)<=radius && y>=row*126+5 && y<=row*126+94);
+			changed++;
+		}
+		assert(changed>(i ? 2000 : 10000));
+		level=before;
+		sands_begin_dungeon_pass();
+		for (int y=0;y<384;y++) for (int x=0;x<640;x++)
+			assert(read_rgb(canvas,x,y)==sands_dungeon_backdrop_pixel(x,y));
+		level=cage_map;
+	}
+	puts("PASS: barred bay, casks and pottery respect clearance, hazards and full redraws");
 	SDL_FreeSurface(bare_backdrop);drawn_room=1;
 	/* Room1's private placement chooses col7. These torches are equally
 	 * distant on opposite sides; their wall-glow bounds stop short of the
@@ -813,25 +840,7 @@ static void check_sands_dungeon_backdrop(void) {
 	assert(!sands_draw_dungeon_wall(wall,0,252,blitters_9_black));
 	assert(!sands_draw_dungeon_wall(wall,0,252,blitters_3_xor));
 	SDL_FreeSurface(intact); SDL_FreeSurface(broken);
-	/* Native378px tile field ->384px gameplay viewport: all solid front /
-	 * slanted/backing pixels close the last6 rows, never real openings/HUD. */
 	memset(level.fg,0,sizeof(level.fg)); memset(level.bg,0,sizeof(level.bg));
-	level.fg[23]=level.fg[25]=tiles_20_wall; level.fg[14]=tiles_11_loose;
-	sands_begin_dungeon_pass();
-	SDL_FillRect(canvas,NULL,SDL_MapRGB(canvas->format,170,17,204));
-	sands_draw_dungeon_lower_bridge();
-	for(int y=378;y<384;++y) {
-		for(int x=192;x<384;++x) assert(read_rgb(canvas,x,y)!=0xAA11CC);
-		for(int x=64;x<128;++x) assert(read_rgb(canvas,x,y)==0xAA11CC);
-	}
-	for(int y=384;y<400;++y) for(int x=0;x<640;++x) assert(read_rgb(canvas,x,y)==0xAA11CC);
-	SDL_Rect bridge_clip={200,380,10,2}; SDL_SetClipRect(canvas,&bridge_clip);
-	SDL_FillRect(canvas,NULL,0); sands_draw_dungeon_lower_bridge();
-	SDL_GetClipRect(canvas,&after); assert(memcmp(&after,&bridge_clip,sizeof(after))==0);
-	SDL_SetClipRect(canvas,NULL);
-	level.fg[14]=tiles_0_empty; sands_begin_dungeon_pass();
-	SDL_FillRect(canvas,NULL,SDL_MapRGB(canvas->format,170,17,204)); sands_draw_dungeon_lower_bridge();
-	for(int y=378;y<384;++y) for(int x=306;x<320;++x) assert(read_rgb(canvas,x,y)==0xAA11CC);
 	/* L1/R12 raised opener: keep the original wedge at physical y92, but
 	 * cover only the two pixels beneath each native sloping edge column. */
 	SDL_Surface* plate_side=get_image(id_chtab_6_environment,41); assert(plate_side);
@@ -861,7 +870,7 @@ static void check_sands_dungeon_backdrop(void) {
 	level = saved_map; current_level = saved_level; drawn_room = saved_room; is_cutscene = saved_cutscene;
 	load_room_links(); current_target_surface = saved_target;
 	SDL_FreeSurface(canvas);
-	puts("PASS: dungeon backdrop clip/HUD bounds, mask/flame mattes, enlarged centered torch pools, masked warm floor reflections, intact darker stone variation, six-row solid base bridge, capped14px wall recess, projected side-frieze/corner masks, opener support, scene scope and RNG preservation");
+	puts("PASS: dungeon backdrop clip/HUD bounds, mask/flame mattes, enlarged centered torch pools, masked warm floor reflections, intact darker stone variation, capped14px wall recess, projected side-frieze/corner masks, opener support, scene scope and RNG preservation");
 }
 
 static SDL_Surface* sheath_body(int frame, int facing, int owned, int drawn, int peel) {

@@ -903,6 +903,7 @@ void guard_strike() {
 
 // seg002:0BCD
 void hurt_by_sword() {
+	const char_type victim = Char;
 	short distance;
 	if (Char.alive >= 0) return;
 	if (Char.sword != sword_2_drawn) {
@@ -956,6 +957,7 @@ void hurt_by_sword() {
 		Char.y = y_land[Char.curr_row + 1];
 		Char.fall_y = 0;
 	}
+	sands_fx_hit(&victim);
 	// sound 13: Kid hurt (by sword), sound 12: Guard hurt (by sword)
 	play_sound(Char.charid == charid_0_kid ? sound_13_kid_hurt : sound_12_guard_hurt);
 	play_seq();
@@ -1029,6 +1031,7 @@ void check_hurting() {
 		}
 		seqtbl_offset_char(seq_69_attack_was_parried); // attack was parried
 		play_seq();
+		sands_fx_parry();
 	}
 	if (Char.direction == dir_56_none) return; // Fix looping "sword moving" sound.
 	// frame 154: poking

@@ -244,6 +244,7 @@ int is_obstacle() {
 	) {
 		curr_room_modif[curr_tilepos] = 0x56; // broken mirror or what?
 		jumped_through_mirror = -1;
+		sands_fx_tile(curr_room, curr_tilepos, tiles_13_mirror);
 		return 0;
 	}
 	coll_tile_left_xpos = xpos_in_drawn_room(x_bump[tile_col + FIRST_ONSCREEN_COLUMN]) + TILE_MIDX;

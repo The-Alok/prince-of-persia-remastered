@@ -26,6 +26,8 @@ static void mote(SDL_Surface *dst,float x,float y,int strength,bool ember,bool g
 	int shape=light_shape(drawn_room,col,row);
 	if (shape==MASONRY || (shape!=OPEN_SPACE && iy-row*126>=98)) return;
 	int fx=(int)((x-ix)*16),fy=(int)((y-iy)*16);
+	iy+=room_inset;
+	if (iy>=LIGHT_H-2) return;
 	for (int j=0;j<3;j++) {
 		int py=upside_down?LIGHT_H-1-iy-j:iy+j;
 		byte *p=(byte*)dst->pixels+py*dst->pitch+ix*3;

@@ -47,7 +47,6 @@ The authors of this program may be contacted at https://forum.princed.org
 // framebuffer in this branch is always 640x400. Legacy/DOS-size images are
 // nearest-neighbour scaled 2x at blit time, while images tagged as native
 // resolution are copied 1:1.
-#define SDLP_RENDER_SCALE 2
 #define SDLP_RENDER_WIDTH  (320 * SDLP_RENDER_SCALE)
 #define SDLP_RENDER_HEIGHT (200 * SDLP_RENDER_SCALE)
 
@@ -1831,8 +1830,7 @@ int showmessage(char* text,int arg_4,void *arg_0) {
 	// In the disassembly there is some messing with the current_target_surface and font (?)
 	// However, this does not seem to be strictly necessary
 	if (NULL == offscreen_surface) offscreen_surface = make_offscreen_buffer(&screen_rect); // In case we get an error before there is an offsceen buffer
-	method_1_blit_rect(offscreen_surface, onscreen_surface_, &copyprot_dialog->peel_rect, &copyprot_dialog->peel_rect, 0);
-	draw_dialog_frame(copyprot_dialog);
+	draw_message_frame();
 	//saved_font_ptr = textstate.ptr_font;
 	//saved_font_ptr = current_target_surface->ptr_font;
 	//current_target_surface->ptr_font = ptr_font;
@@ -2127,6 +2125,18 @@ void dialog_method_2_frame(dialog_type *dialog) {
 }
 
 #endif // USE_TEXT
+
+/* Messages, key binding and replay naming all request a full redraw
+ * on dismissal. Never write a screen-space dialog backup into a native
+ * room: its origin differs and its pixels may also be upside down. */
+void draw_message_frame(void) {
+	if (!uses_mac_native_full() || is_cutscene ||
+	    offscreen_surface->h != SCREEN_GAMEPLAY_HEIGHT * SDLP_RENDER_SCALE) {
+		const rect_type *area = &copyprot_dialog->peel_rect;
+		method_1_blit_rect(offscreen_surface, onscreen_surface_, area, area, 0);
+	}
+	draw_dialog_frame(copyprot_dialog);
+}
 
 // seg009:37E8
 void draw_rect(const rect_type* rect,int color) {
@@ -4292,6 +4302,115 @@ void reset_clip_rect() {
 	SDL_SetClipRect(current_target_surface, NULL);
 }
 
+#ifdef USE_FLASH
+/* Physical playfield pixels. The center of a damage flash stays clear
+ * so the pose, blood and the next sword movement remain readable. */
+static void sands_damage_edges(SDL_Surface *screen, const SDL_Rect *clip, int height) {
+	for (int y = clip->y; y < clip->y + clip->h; ++y) {
+		byte *p = (byte *)screen->pixels + y * screen->pitch + 3 * clip->x;
+		int v = MAX(0, 80 - MIN(y, height-1-y));
+		for (int x = clip->x; x < clip->x + clip->w; ++x, p += 3) {
+			int u = MAX(0, 112 - MIN(x, screen->w-1-x));
+			/* Soft edge falloff with extra red where the two edges meet. */
+			int a = u*u/150 + v*v/128 + u*v/112;
+			if (!a) continue;
+			p[0] += (176-p[0])*a/256;
+			p[1] += (12-p[1])*a/256;
+			p[2] += (5-p[2])*a/256;
+		}
+	}
+}
+
+/* Irregular channel and two fine forks, in physical pixels up from the
+ * actual blade tip. Interpolate by scanline for a continuous white core. */
+static void sands_arc(SDL_Surface *screen, const SDL_Rect *clip, SDL_Point tip,
+                      const SDL_Point *path, int count, int power) {
+	for (int i = 1; i < count; ++i) {
+		SDL_Point a = path[i-1], b = path[i];
+		for (int d = a.y; d < b.y; ++d) {
+			int y = tip.y - d;
+			if (upside_down) y = SCREEN_GAMEPLAY_HEIGHT * SDLP_RENDER_SCALE - 1 - y;
+			if (y < clip->y || y >= clip->y + clip->h) continue;
+			int offset = a.x + (b.x-a.x)*(d-a.y)/(b.y-a.y);
+			int cx = tip.x + (Kid.direction == dir_FF_left ? offset : -offset);
+			int glow = power * MIN(18, path[count-1].y-d) / 18;
+			for (int x = MAX(clip->x,cx-9); x <= MIN(clip->x+clip->w-1,cx+9); ++x) {
+				int r = abs(x-cx);
+				byte *p = (byte *)screen->pixels + y*screen->pitch + 3*x;
+				int k = glow/(1+r*r);
+				p[0] += (255-p[0])*k/255;
+				p[1] += (255-p[1])*MIN(255,k*2)/255;
+				p[2] += (255-p[2])*MIN(255,k*4)/255;
+			}
+		}
+	}
+}
+
+static void sands_pickup_flash(SDL_Surface *screen, const SDL_Rect *clip, int height) {
+	/* The pickup script supplies eight ticks. One strike, a weaker echo,
+	 * then a fading blue reflection as the sword is lowered. */
+	static const int strength[] = {255, 76, 134, 67, 38, 21, 10, 4};
+	int gain = strength[8-flash_time];
+	SDL_Point tip;
+	bool visible = sands_pickup_tip(&tip);
+	for (int y = clip->y; y < clip->y + clip->h; ++y) {
+		byte *p = (byte *)screen->pixels + y*screen->pitch + 3*clip->x;
+		int row = upside_down ? height-1-y : y;
+		for (int x = clip->x; x < clip->x + clip->w; ++x, p += 3) {
+			int light = 78 + 38*(height-row)/height;
+			if (visible) {
+				int dx = x-tip.x, dy = row-tip.y;
+				int distance = dx*dx+dy*dy;
+				light += 110*1800/(1800+distance) + 180*60/(60+distance);
+			}
+			light = light*gain/255;
+			p[0] += (255-p[0])*MIN(255,light*3/4)/255;
+			p[1] += (255-p[1])*MIN(255,light)/255;
+			p[2] += (255-p[2])*MIN(255,light*3/2)/255;
+		}
+	}
+	if (visible && (flash_time == 8 || flash_time == 6)) {
+		static const SDL_Point main_bolt[] = {{0,0},{-7,12},{-4,16},{-15,28},{-11,36},
+			{-23,51},{-20,55},{-32,72},{-28,81},{-43,99},{-40,104},{-54,124},{-57,144}};
+		static const SDL_Point fork[] = {{-15,28},{-28,34},{-29,40},{-43,47},{-50,59}};
+		static const SDL_Point spur[] = {{-32,72},{-17,79},{-19,84},{-3,100},{1,113}};
+		sands_arc(screen,clip,tip,main_bolt,COUNT(main_bolt),gain);
+		sands_arc(screen,clip,tip,fork,COUNT(fork),gain/2);
+		sands_arc(screen,clip,tip,spur,COUNT(spur),gain/3);
+	}
+}
+
+/* Every pulse starts from an aligned, clean room. The HUD stays outside
+ * the flash. Retain the existing palette mix for potions and victory. */
+static void sands_room_flash(int color) {
+	present_gameplay_room();
+	if (!color) return;
+	SDL_Surface *screen = onscreen_surface_;
+	SDL_Rect bounds = {0, 0, screen->w, SCREEN_GAMEPLAY_HEIGHT * SDLP_RENDER_SCALE};
+	SDL_Rect clip;
+	if (!SDL_IntersectRect(&bounds, &screen->clip_rect, &clip)) return;
+	if (SDL_LockSurface(screen) != 0) { sdlperror("sands_room_flash"); return; }
+	if (color == color_12_brightred) {
+		sands_damage_edges(screen, &clip, bounds.h);
+	} else if (color == color_14_brightyellow && flash_color == color && flash_time >= 1 && flash_time <= 8) {
+		sands_pickup_flash(screen, &clip, bounds.h);
+	} else {
+		rgb_type rgb = palette[color];
+		int weight = color == color_15_brightwhite ? 4 : 5;
+		int r = (rgb.r << 2) * weight, g = (rgb.g << 2) * weight, b = (rgb.b << 2) * weight;
+		for (int y = clip.y; y < clip.y + clip.h; ++y) {
+			byte *p = (byte*)screen->pixels + y*screen->pitch + 3*clip.x;
+			for (int x = 0; x < clip.w; ++x, p += 3) {
+				p[0] = (p[0] * (16-weight) + r + 8) >> 4;
+				p[1] = (p[1] * (16-weight) + g + 8) >> 4;
+				p[2] = (p[2] * (16-weight) + b + 8) >> 4;
+			}
+		}
+	}
+	SDL_UnlockSurface(screen);
+}
+#endif
+
 // seg009:1983
 void set_bg_attr(int vga_pal_index,int hc_pal_index) {
 	// stub
@@ -4299,6 +4418,12 @@ void set_bg_attr(int vga_pal_index,int hc_pal_index) {
 	//palette[vga_pal_index] = vga_palette[hc_pal_index];
 	if (!enable_flash) return;
 	if (vga_pal_index == 0) {
+		if (uses_sands_time() && !is_cutscene &&
+		    offscreen_surface->h == SCREEN_GAMEPLAY_HEIGHT * SDLP_RENDER_SCALE &&
+		    onscreen_surface_->format->format == SDL_PIXELFORMAT_RGB24) {
+			sands_room_flash(hc_pal_index);
+			return;
+		}
 		/*
 		if (SDL_SetAlpha(offscreen_surface, SDL_SRCALPHA, 0) != 0) {
 			sdlperror("set_bg_attr: SDL_SetAlpha");
@@ -4325,8 +4450,9 @@ void set_bg_attr(int vga_pal_index,int hc_pal_index) {
 		if (upside_down) {
 			flip_screen(offscreen_surface);
 		}
-		// Then draw the offscreen image onto it.
-		if (SDL_BlitSurface(offscreen_surface, &rect, onscreen_surface_, &rect) != 0) {
+		// Preserve the native room inset during both the flash and its removal.
+		if (!mac_copy_room_rect(&rect_top, hc_pal_index != 0) &&
+		    SDL_BlitSurface(offscreen_surface, &rect, onscreen_surface_, &rect) != 0) {
 			sdlperror("set_bg_attr: SDL_BlitSurface");
 			quit(1);
 		}

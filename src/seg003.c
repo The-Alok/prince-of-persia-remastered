@@ -100,6 +100,7 @@ void play_level(int level_number) {
 		clear_coll_rooms();
 		clear_saved_ctrl();
 		drawn_room = 0;
+		sands_fx_reset();
 		mobs_count = 0;
 		trobs_count = 0;
 		next_sound = -1;
@@ -269,6 +270,7 @@ void draw_level_first() {
 
 // seg003:037B
 void redraw_screen(int drawing_different_room) {
+	if (drawing_different_room) sands_fx_reset();
 	/* Architecture recomposition is a visual refresh, not a room entry.
 	 * Re-arming exit_room_timer here on every gate step prevents room exits. */
 	const int native_refresh = !drawing_different_room && !different_room &&
@@ -338,13 +340,7 @@ void redraw_screen(int drawing_different_room) {
 		if (curr_guard_color) {
 			//set_pal_arr(0x80, 0x10, &guard_palettes[0x30 * curr_guard_color - 0x30], 1);
 		}
-		if (upside_down) {
-			flip_screen(offscreen_surface);
-		}
-		copy_screen_rect(&rect_top);
-		if (upside_down) {
-			flip_screen(offscreen_surface);
-		}
+		present_gameplay_room();
 		if (is_keyboard_mode && !native_refresh) {
 			clear_kbd_buf();
 		}
