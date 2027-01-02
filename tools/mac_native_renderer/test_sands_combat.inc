@@ -65,7 +65,7 @@ static SDL_Surface* sands_stow_expected(sands_grip_case* c,midtable_type* body) 
 	SDL_FillRect(expected,NULL,SDL_MapRGB(expected->format,31,43,59));
 	image_type* base=get_image(body->chtab_id,body->id);
 	SDL_Rect position={2*calc_screen_x_coord(body->xh*8+body->xl)-ox,
-	 2*(body->y+logical_image_height(base)-1)-oy-6,0,0};
+	 2*(body->y+logical_image_height(base)-1)-oy-3,0,0}; // Sands centerline is three physical rows above DOS.
 	assert(SDL_BlitSurface(image,NULL,expected,&position)==0);SDL_FreeSurface(image);return expected;
 }
 

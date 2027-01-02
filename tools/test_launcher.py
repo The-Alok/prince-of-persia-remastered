@@ -7,6 +7,7 @@ a C compiler, pkg-config, SDL2, SDL2_image and OpenSSL development libraries.
 """
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shlex
@@ -52,6 +53,25 @@ static int click(SDL_Event*e,int x,int y){memset(e,0,sizeof(*e));e->type=SDL_MOU
 static int key(SDL_Event*e,SDL_Keycode k,int mod){memset(e,0,sizeof(*e));e->type=SDL_KEYDOWN;e->key.keysym.sym=k;e->key.keysym.mod=mod;return 1;}
 int __wrap_SDL_PollEvent(SDL_Event*e) {
  const char *mode=getenv("UI_TEST_MODE"),*path=getenv("UI_TEST_DISK");
+ if(mode && !strcmp(mode,"update-game")) {
+  char marker[4096];SDL_snprintf(marker,sizeof(marker),"%s/applied",getenv("UI_CAPTURE_DIR"));
+  FILE* f=fopen(marker,"rb");
+  if(f){fclose(f);if(frames==5 && !quit_sent){quit_sent=1;memset(e,0,sizeof(*e));e->type=SDL_QUIT;return 1;}}
+  else {
+   if(frames>=6 && stage==0){stage++;return click(e,500,40);}
+   if(frames>=9 && stage==1){stage++;return key(e,SDLK_RETURN,0);}
+   if(frames>=14 && stage==2){stage++;return key(e,SDLK_RETURN,0);}
+  }
+  return __real_SDL_PollEvent(e);
+ }
+ if(mode && !strcmp(mode,"updates")) {
+  if(frames>=6 && stage==0){stage++;return key(e,SDLK_u,0);}
+  if(frames>=9 && stage==1){stage++;return key(e,SDLK_DOWN,0);}
+  if(frames>=12 && stage==2){stage++;return key(e,SDLK_RETURN,0);}
+  if(frames>=17 && stage==3){stage++;return click(e,810,660);}
+  if(frames>=40 && !quit_sent){quit_sent=1;memset(e,0,sizeof(*e));e->type=SDL_QUIT;return 1;}
+  return __real_SDL_PollEvent(e);
+ }
  if(mode && !strcmp(mode,"pad")) {
   static SDL_Joystick *pad;
   static const int buttons[]={SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,SDL_CONTROLLER_BUTTON_DPAD_DOWN,
@@ -192,6 +212,31 @@ def main():
                 assert window_marker.exists()
             total += 1
 
+        updating = game('restart')
+        shutil.copy2(ROOT/'data/res_dos.pak', updating/'data')
+        (updating/'runtime/version.txt').write_text('1.2.0')
+        marker = output/'restart/applied'
+        marker.unlink(missing_ok=True)
+        helper = updating/'runtime/prince-update'
+        helper.write_text(r"""#!/bin/sh
+if [ "$1" = install ]; then
+    [ "$2" = 9.1.0 ] || exit 1
+    echo progress 75
+    echo ready
+    token=$(/bin/cat)
+    [ "$token" = Y ] || exit 1
+    echo installed > "$UI_CAPTURE_DIR/applied"
+elif [ -f "$UI_CAPTURE_DIR/applied" ]; then
+    echo restarted >> "$UI_CAPTURE_DIR/applied"
+else
+    echo game 9.1.0 12345678
+fi
+echo checked true true
+""")
+        helper.chmod(0o755)
+        run(updating, 'update-game', expect_game=False)
+        assert marker.read_text().splitlines() == ['installed', 'restarted']
+
         pad = game('controller')
         shutil.copy2(ROOT/'data/res_dos.pak', pad/'data')
         (pad/'data/pack-manager.cfg').write_text('dos 0\n')
@@ -326,6 +371,40 @@ int main(int argc,char **argv) {
                 assert subprocess.check_output([work/'compat', path]) == expected.read_bytes()
             assert previous.read_bytes() == original
             print('PASS previous, current and custom Sands packs', flush=True)
+            # Simulated private helper pipe, real SDL input, installer, checksums and file I/O.
+            entry = json.loads((ROOT/'tools/updater/packs.json').read_text())['sands_time']
+            source = args.local_packs/entry['patch'][:12]/'sands-time.ppr'
+            for case in ('success', 'changed', 'damaged'):
+                target = game('updates-'+case)
+                shutil.copy2(ROOT/'data/res_dos.pak', target/'data')
+                dest = target/'data/res_sands_time.pak'
+                shutil.copy2(custom if case=='changed' else previous, dest)
+                before = dest.read_bytes()
+                stale = target/'sands-time.ppr'
+                stale.write_bytes(b'stale add-on')
+                backup = dest.with_suffix('.pak.disabled')
+                backup.write_bytes(b'preserved')
+                prefs = target/'data/pack-manager.cfg'
+                prefs.write_text('sands_time 0\n')
+                blob = source.read_bytes()
+                (target/'payload').write_bytes(blob[:-1]+b'!' if case=='damaged' else blob)
+                helper = target/'runtime/prince-update'
+                helper.write_text(f"""#!/bin/sh
+if [ "$1" = fetch ]; then
+    exec /bin/cat "${{0%/*}}/../payload"
+fi
+echo game 9.1.0 12345678
+echo pack sands_time {entry['size']} {entry['outputSize']} {entry['patch']} {entry['output']} {hashlib.sha256(original).hexdigest()}
+echo checked true true
+""")
+                helper.chmod(0o755)
+                (target/'runtime/version.txt').write_text('1.2.0')
+                run(target, 'updates', expect_game=False)
+                assert dest.read_bytes() == (current.read_bytes() if case=='success' else before)
+                assert backup.read_bytes()==b'preserved' and stale.read_bytes()==b'stale add-on'
+                assert prefs.read_text()=='sands_time 0\n'
+                assert not list((target/'data').glob('*.tmp'))
+                print('PASS launcher update', case, flush=True)
         if args.addon:
             folder = game('manager')
             for f in (ROOT/'data').glob('res_*.pak'):

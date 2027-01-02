@@ -127,6 +127,7 @@ typedef struct midtable_type {
 	Uint32 fill_rgb;
 	short render_dx, render_dy; /* physical pixels; presentation only */
 	byte shadow_row; /* 1..3 for bodies eligible for torch shading, 0 otherwise */
+	byte mirror_cell; /* One-based Sands palace cell for reflections only. */
 } midtable_type;
 
 typedef struct wipetable_type {
@@ -193,6 +194,7 @@ enum blitters {
 	blitters_2_or = 2,
 	blitters_3_xor = 3, // legacy shadow effect
 	blitters_mac_shadow = 4, // native Macintosh palette substitution
+	blitters_sands_shadow = 5, // Gilded Ash body and pose details
 	blitters_white = 8,
 	blitters_9_black = 9,
 	blitters_10h_transp = 0x10,

@@ -109,6 +109,7 @@ static void check_actor_placement(void) {
 }
 
 static void check_climb_masks(void) {
+	const int previous_row = drawn_row, previous_kid_row = Kid.curr_row;
 	const byte tiles[] = {tiles_1_floor, tiles_3_pillar, tiles_5_stuck, tiles_19_torch};
 	int cases = 0;
 	draw_mode = 0;
@@ -126,6 +127,10 @@ static void check_climb_masks(void) {
 					tile_left = tiles_0_empty;
 					draw_xh = 12;
 					draw_main_y = row * 63 + 62;
+					drawn_row = row;
+					/* The tested tile is the actual grip, one row above
+					 * the Prince until he pulls up on frame 141. */
+					Kid.curr_row = row + (frame < 141);
 					redraw_frames_floor_overlay[3] = 1;
 					redraw_needed(3);
 					assert(midtable_count == 2);
@@ -166,6 +171,8 @@ static void check_climb_masks(void) {
 			}
 		}
 	}
+	drawn_row = previous_row;
+	Kid.curr_row = previous_kid_row;
 	printf("PASS: %d climb overlay cases (8 frames, 4 tile types, 3 rows, both directions)\n", cases);
 	puts("PASS: 192 mask-edge renders; elbow pixels, floor texture and clip bounds preserved");
 }
@@ -996,6 +1003,9 @@ void __wrap_draw_tables(void) {
 	if (!tested && current_level == 1 && chtab_addrs[id_chtab_6_environment] &&
 	    chtab_addrs[id_chtab_2_kid]) {
 		tested = 1;
+		/* These reference composites contain unlit sprite layers. Test both
+		 * shadow settings separately in test_character_shadows. */
+		dynamic_character_shadows = 0;
 		if (getenv("SDLPOP_HANG_TORCH_ONLY_AUDIT")) {
 			check_sands_hanging_torches(getenv("SDLPOP_CLIMB_TEST_OUTPUT"));
 			exit(0);

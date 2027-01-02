@@ -111,14 +111,19 @@ static int read_exact(const char *path, Uint8 *buf, size_t size) {
     return ok;
 }
 
+const PackDownload *pack_catalog_entry(const char *id) {
+    for (size_t i=0; i<SDL_arraysize(downloads); i++)
+        if (!strcmp(downloads[i].id,id)) return &downloads[i];
+    return NULL;
+}
+
 /* Resolve once per selection. Local files take priority over the public URL. */
 void pack_source(PackInstall *job, const char *directory, const char *id) {
     SDL_free(job->local);
     job->local = NULL;
     job->url[0] = 0;
-    job->download = NULL;
-    for (size_t i=0; i<SDL_arraysize(downloads); i++)
-        if (!strcmp(downloads[i].id,id)) job->download=&downloads[i];
+    job->previous_sha = NULL;
+    job->download = pack_catalog_entry(id);
     const PackDownload *pack=job->download;
     if (!pack) return;
     int sands=!strcmp(id,"sands_time");
@@ -219,11 +224,26 @@ done:
     if (posix_spawn_file_actions_init(&actions)) {close(fd[0]);close(fd[1]);return 0;}
     char *args[]={"/usr/bin/curl","-q","-fgs","--proto","=https","--connect-timeout","8",
                   "--max-time","90","--url",j->url,NULL};
+    // Portable builds use the bundled HTTPS client even without curl.
+    char **command=args;
+#ifdef __linux__
+    char *dir=SDL_GetBasePath(), *helper=NULL;
+    char *fetch[]={NULL,"fetch",j->url+sizeof(PACK_HOST)-1,NULL};
+    if (dir && !strncmp(j->url,PACK_HOST,sizeof(PACK_HOST)-1) &&
+        SDL_asprintf(&helper,"%sruntime/prince-update",dir)>=0 && !access(helper,X_OK)) {
+        fetch[0]=helper;
+        command=fetch;
+    }
+    SDL_free(dir);
+#endif
     pid_t pid;
     int failed=posix_spawn_file_actions_addclose(&actions,fd[0]) ||
                posix_spawn_file_actions_adddup2(&actions,fd[1],STDOUT_FILENO) ||
                posix_spawn_file_actions_addclose(&actions,fd[1]) ||
-               posix_spawn(&pid,args[0],&actions,NULL,args,environ);
+               posix_spawn(&pid,command[0],&actions,NULL,command,environ);
+#ifdef __linux__
+    SDL_free(helper);
+#endif
     posix_spawn_file_actions_destroy(&actions);
     close(fd[1]);
     if (failed) {close(fd[0]);return 0;}
@@ -269,6 +289,19 @@ static int assemble(const Uint8 *base, size_t base_size, const Uint8 *patch, siz
     return used==output_size;
 }
 
+/* Recheck the exact approved predecessor immediately before committing.
+ * Imported and locally edited packs never qualify by filename alone. */
+static int predecessor(const char *path, const char *expected) {
+    SDL_RWops *f=SDL_RWFromFile(path,"rb");
+    if(!f) return 0;
+    Sint64 size=SDL_RWsize(f);
+    Uint8 *data=size>0 && size<=64*1024*1024 ? malloc((size_t)size) : NULL;
+    int ok=data && SDL_RWread(f,data,(size_t)size,1)==1 && matches(data,(size_t)size,expected);
+    SDL_RWclose(f);
+    free(data);
+    return ok;
+}
+
 int pack_install_worker(void *context) {
     PackInstall *j=context;
     const PackDownload *d=j->download;
@@ -300,7 +333,9 @@ int pack_install_worker(void *context) {
             !assemble(base,base_size,patch,d->size,output,d->output_size) ||
             !matches(output,d->output_size,previous ? legacy_sands.output_sha : d->output_sha)) error="Verification failed. Get a fresh copy.";
         else if (!SDL_AtomicGet(&j->cancel)) {
-            if (!launcher_save_file(j->output,output,d->output_size,0))
+            if (j->previous_sha && !predecessor(j->output,j->previous_sha))
+                error="Pack changed. Check for updates again.";
+            else if (!launcher_save_file(j->output,output,d->output_size,j->previous_sha!=NULL))
                 error="Cannot save pack. Check files and permissions.";
             else j->success=1;
         }

@@ -689,8 +689,29 @@ static void check_chompers(const char* env) {
 	}
 }
 
+static void check_sands_mirror_pane(int row) {
+	/* Scan across the original VPALACE 275 opening, including the
+	 * rounded upper left corner and both turns into the sloped sill. */
+	static const byte upper_left[]={28,24,21,19,17,16,16};
+	static const byte lower_right[]={50,50,49,48,47};
+	SDL_Surface* probe = SDL_CreateRGBSurfaceWithFormat(0,64,126,8,SDL_PIXELFORMAT_INDEX8);
+	assert(probe && SDL_FillRect(probe,NULL,1)==0);
+	sands_clip_reflection(probe,256,row*126,row*10+4);
+	for (int y=0; y<126; ++y) {
+		int left = y<7 ? upper_left[y] : y<103 ? 15 : y<105 ? 16 : 17;
+		int right = y<89 ? 51 : y<94 ? lower_right[y-89] : 45-2*(y-94);
+		for (int x=0; x<64; ++x) {
+			int inside = y<106 && x>=left && x<right;
+			assert(((byte*)probe->pixels)[y*probe->pitch+x]==inside);
+		}
+	}
+	SDL_FreeSurface(probe);
+	++checks;
+}
+
 static void check_mirror_appearance(const char* env) {
 	for (int row = 0; row < 3; ++row) {
+		if (sands_is_palace_scene()) check_sands_mirror_pane(row);
 		setup_floor(tiles_1_floor, tiles_1_floor, row, 4);
 		for (int shown = 1; shown >= 0; --shown) {
 			select_audit_tile(row * 10 + 4);
@@ -1086,8 +1107,8 @@ static void check_architecture_edges(const char* env) {
 
 /* The Mac uses one palette-swapped body at the ordinary actor anchor.
  * Exercise both KID and SHADOW combat artwork, plus the alternating union. */
-static void check_mac_shadow(void) {
-	if (uses_sands_time()) return;
+static void check_native_shadow_body(void) {
+	const bool ash = uses_sands_time();
 	static const struct { int level, frame, table; } cases[] = {
 		{4, 43, id_chtab_2_kid}, {5, 8, id_chtab_2_kid}, {5, 199, id_chtab_2_kid},
 		{6, 15, id_chtab_2_kid}, {12, 157, id_chtab_5_guard}, {12, 15, id_chtab_2_kid},
@@ -1104,7 +1125,7 @@ static void check_mac_shadow(void) {
 			assert(objtable_count == 1 && objtable[0].obj_type == 1);
 			assert(objtable[0].chtab_id == cases[i].table);
 			const objtable_type shadow = objtable[0];
-			SDL_Surface* normal = NULL;
+			SDL_Surface *normal = NULL, *gilded = NULL;
 			for (int phase = 0; phase < 4; ++phase) {
 				free_peels();
 				midtable_count = 0;
@@ -1114,6 +1135,11 @@ static void check_mac_shadow(void) {
 				current_target_surface = offscreen_surface;
 				SDL_FillRect(offscreen_surface, NULL, SDL_MapRGB(offscreen_surface->format, 33, 44, 55));
 				draw_objtable_item(0);
+				if (ash) {
+					assert(midtable_count == 1);
+					assert((midtable[0].blit & 0x7f) == (phase == 1 || phase == 2 ?
+					       blitters_sands_shadow : blitters_10h_transp));
+				}
 				__real_draw_tables();
 				if (phase == 0) {
 					normal = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
@@ -1122,29 +1148,37 @@ static void check_mac_shadow(void) {
 				}
 				SDL_Surface* result = SDL_ConvertSurfaceFormat(offscreen_surface, SDL_PIXELFORMAT_ARGB8888, 0);
 				assert(result);
-				int mismatch = 0, gray = 0, blue = 0;
+				int mismatch = 0, gray = 0, blue = 0, eye = 0, gold = 0;
 				for (int y = 0; y < result->h; ++y) {
 					Uint32* src = (Uint32*)((byte*)normal->pixels + y * normal->pitch);
 					Uint32* dst = (Uint32*)((byte*)result->pixels + y * result->pitch);
 					for (int x = 0; x < result->w; ++x) {
 						Uint32 rgb = src[x] & 0xffffff, drawn = dst[x] & 0xffffff;
-						if (phase == 3 || rgb == 0x212c37 || rgb == 0) mismatch += drawn != rgb;
+						if (ash && phase != 3) {
+							/* Smoke may extend beyond the source. Verify the eye,
+							 * gold arm, and both directions of the union blink. */
+							if (drawn == 0xffffb2) ++eye;
+							if (drawn == 0xffb936 || drawn == 0xffe28b) ++gold;
+							if (phase == 2) mismatch += dst[x] != ((Uint32*)((byte*)gilded->pixels + y*gilded->pitch))[x];
+						} else if (phase == 3 || rgb == 0x212c37 || rgb == 0) mismatch += drawn != rgb;
 						else if (rgb == 0xf8f8f8) { ++gray; mismatch += drawn != 0x999999; }
 						else if (rgb == 0x265eff) { ++blue; mismatch += drawn != 0x003080; }
 					}
 				}
 				++checks;
-				if (mismatch || (phase != 3 && (!gray || !blue))) {
+				if (mismatch || (phase != 3 && (ash ? (eye != 1 || gold < 5) : (!gray || !blue)))) {
 					++failures;
-					printf("SHADOW FAIL level %d frame %d facing %d phase %d: %d mismatches, %d gray, %d blue\n",
-						cases[i].level,cases[i].frame,facing,phase,mismatch,gray,blue);
+					printf("SHADOW FAIL level %d frame %d facing %d phase %d: %d mismatches, %d gray, %d blue, %d eye, %d gold\n",
+						cases[i].level,cases[i].frame,facing,phase,mismatch,gray,blue,eye,gold);
 				}
 				if (phase == 1 && facing) {
 					char name[80]; snprintf(name,sizeof(name),"shadow-level%d-frame%d",cases[i].level,cases[i].frame);
 					save_audit(result,name);
 				}
-				SDL_FreeSurface(result);
+				if (ash && phase == 1) gilded = result;
+				else SDL_FreeSurface(result);
 			}
+			SDL_FreeSurface(gilded);
 			SDL_FreeSurface(normal);
 			united_with_shadow = 0;
 		}
@@ -1157,7 +1191,8 @@ static void check_mirror_interactions(void) {
 	current_level = 4;
 	setup_floor(tiles_13_mirror, tiles_1_floor, 0, 4);
 	for (int col = 0; col < 10; ++col) level.fg[col] = col == 4 ? tiles_13_mirror : tiles_1_floor;
-	for (int facing = 0; facing < 2; ++facing) for (int frame_index = 0; frame_index < 2; ++frame_index) {
+	const int poses[] = {15,43,79};
+	for (int facing = 0; facing < 2; ++facing) for (int frame_index = 0; frame_index < (uses_sands_time()?3:2); ++frame_index) {
 		for (int x = 116; x <= 128; x += 2) {
 			Kid = (char_type){0};
 			Kid.room = 1;
@@ -1165,7 +1200,7 @@ static void check_mirror_interactions(void) {
 			Kid.curr_col = 4;
 			Kid.x = x;
 			Kid.y = y_land[1];
-			Kid.frame = frame_index ? 43 : 15;
+			Kid.frame = poses[frame_index];
 			Kid.direction = facing ? dir_FF_left : dir_0_right;
 			Kid.alive = -1;
 			Guard.direction = dir_56_none;
@@ -1369,7 +1404,7 @@ void check_animated_architecture(const char* output) {
 	check_architecture_scheduling();
 	check_room_redraw_timing();
 	check_native_shadow_xor();
-	check_mac_shadow();
+	check_native_shadow_body();
 	check_mirror_interactions();
 	check_neighbor_slab_scope();
 	puts("ARCHITECTURE: measuring redraw cost");

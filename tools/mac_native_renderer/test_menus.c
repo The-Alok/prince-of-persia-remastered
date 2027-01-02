@@ -17,7 +17,7 @@ static int pack;
 static void assert_defaults(void) {
 	assert(ambience_volume==2 && enable_time_assists);
 	assert(enable_flash && enable_fade && warm_torchlight && dust_and_embers && drips_and_sunbeams);
-	assert(!ambient_lighting && !dynamic_character_shadows);
+	assert(!ambient_lighting && dynamic_character_shadows);
 	assert(key_up==SDL_SCANCODE_W && key_down==SDL_SCANCODE_S && key_left==SDL_SCANCODE_A &&
 	       key_right==SDL_SCANCODE_D && key_jump_left==SDL_SCANCODE_Q && key_jump_right==SDL_SCANCODE_E);
 	assert(pad_map[SOUTH]==PAD_UP && pad_map[EAST]==PAD_DOWN && pad_map[WEST]==PAD_ACTION &&
@@ -73,9 +73,9 @@ int __wrap_key_test_quit(void) {
 		case ')':assert(drawn_menu==1);capture("settings-mac");return 0;
 		case '{':assert(drawn_menu==1);capture("visuals-mac");original=preview_sum();return 0;
 		case '}':assert(graphics_pack_index!=pack && preview_sum()!=original);capture("visuals-alt");return 0;
-		case ',':assert(warm_torchlight && !dynamic_character_shadows);original=contact_sum();capture("shadows-off");return 0;
-		case ';':assert(warm_torchlight && !dynamic_character_shadows && contact_sum()==original);return 0;
-		case '~':capture("shadows-on");assert(warm_torchlight && dynamic_character_shadows && contact_sum()<original);return 0;
+		case ',':assert(warm_torchlight && dynamic_character_shadows);original=contact_sum();capture("shadows-on");return 0;
+		case ';':assert(warm_torchlight && dynamic_character_shadows && contact_sum()==original);return 0;
+		case '~':capture("shadows-off");assert(warm_torchlight && !dynamic_character_shadows && contact_sum()>original);return 0;
 		case '[':assert(warm_torchlight);lit=preview_sum();capture("warm-on");return 0;
 		case ']':assert(!warm_torchlight && lit>preview_sum()+10000);capture("warm-off");return 0;
 		case '_':assert(drawn_menu==0);capture("save-options");return 0;
@@ -142,8 +142,8 @@ int __wrap_key_test_quit(void) {
 		case 'x':assert(ambience_volume==2);capture("audio-settings");return 0;
 		case 'z':assert(drips_and_sunbeams);capture("weather-settings");return 0;
 		case 'w':assert(dust_and_embers && ambient_lighting && warm_torchlight);capture("particle-settings");return 0;
-		case 'v':assert(ambient_lighting && warm_torchlight && !dynamic_character_shadows);capture("ambient-settings");return 0;
-		case 't':assert(!ambient_lighting && warm_torchlight && !dynamic_character_shadows);capture("warm-settings");return 0;
+		case 'v':assert(ambient_lighting && warm_torchlight && dynamic_character_shadows);capture("ambient-settings");return 0;
+		case 't':assert(!ambient_lighting && warm_torchlight && dynamic_character_shadows);capture("warm-settings");return 0;
 		case 'm':assert(drawn_menu==7);capture("map-overview");return 0;
 		case 'n':assert(drawn_menu==7);capture("map-nearby");return 0;
 		case 'o':assert(drawn_menu==7);capture("map-start");return 0;
@@ -192,7 +192,7 @@ void __wrap_check_quick_op(void) {
 		char_type kid=Kid,guard=Guard;
 		dword seed=random_seed;
 		int tick=rem_tick,minutes=rem_min,crossing=exit_room_timer;
-		input=".(DE.)DDE.{R.}LDDDDDDDD.[L.]RDDDD.,R.~L.;BBDE._B.B";
+		input=".(DE.)DDE.{R.}LDDDDDDDD.[L.]RDDDD.,L.~R.;BBDE._B.B";
 		is_paused=is_menu_shown=1;
 		draw_menu();
 		menu_was_closed();

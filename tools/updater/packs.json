@@ -1,0 +1,41 @@
+{
+  "mac_native_full": {
+    "previous": [],
+    "size": 3939084,
+    "outputSize": 3925948,
+    "patch": "bb022f8bbb8ada65ba075f52a78092c831d229dade4220a822a158e5f2cfb7e6",
+    "output": "3a386ced64ccb7c21b68873d30dbcd08fcabf54f2415f8a3b992fafb41d11ff0"
+  },
+  "mac_prince": {
+    "previous": [],
+    "size": 691974,
+    "outputSize": 1238125,
+    "patch": "cf43801afcaf964d420288c74cdf71e299557e4af10208b67c7922244d915bf5",
+    "output": "7de1813f5e5a9cf979fd2b5e6928b7fe9a300e168d4ab6f3320d4ffd7b2bd483"
+  },
+  "snes_alt": {
+    "previous": [],
+    "size": 691974,
+    "outputSize": 1238125,
+    "patch": "8290678302b1075cd034a6235579118aa8b13f267085d84abc9869fa994ffc50",
+    "output": "e99e7b1cc5e5fd653b90151a0378fa1366a85e9d97a95b4172dd654636e1ea47"
+  },
+  "snes": {
+    "previous": [],
+    "size": 1032008,
+    "outputSize": 1239859,
+    "patch": "3781d50f448d6f21da3d5f38834d87757d6d518a9848b5b6964b8eb29b6f858c",
+    "output": "5ce3a2ce42c0339234f691a2c844b8fb02a123f6fbb4bd8409a8f4b2679cce42"
+  },
+  "sands_time": {
+    "previous": [
+      "2d05d6930c342c0f0470b5e745293bc49391a0593d67b5407dd19b29a10873e9",
+      "239ea6ee6b35f15d0edc3a8508db76ba9adee13dbfd735860d3a21527d9c913e",
+      "f156cb39bfc74cf20b9450d4845da6a0516d913c81957cfb000b2245a15b9c9a"
+    ],
+    "size": 6781649,
+    "outputSize": 6762449,
+    "patch": "fac0108b4a7fcc023e538a3898c76112d6ba5ae83f45ebe2cce055f54408c3aa",
+    "output": "48e0c84e1405dc89225f1a83c655101525117154482def79e52cda31d379d899"
+  }
+}

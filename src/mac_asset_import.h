@@ -12,6 +12,6 @@ int mac_import_disk(const char *disk, const char *pack, char *error, size_t erro
 int mac_import_source_bundle(const char *path, unsigned char **bundle, size_t *size, char *error, size_t error_size);
 /* 1: structurally valid native pack; 0: absent; -1: incomplete/invalid. */
 int mac_import_pack_status(const char *pack);
-/* Only preferences may replace an existing file. */
+/* Replacement is for preferences and verified pack updates only. */
 int launcher_save_file(const char *path, const void *data, size_t size, int replace);
 #endif

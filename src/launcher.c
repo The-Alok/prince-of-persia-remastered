@@ -22,6 +22,7 @@
 #include <unistd.h>
 #endif
 
+#include "launcher_updates.h"
 #include "save_slots.h"
 #include "gamepad.h"
 #define W 800
@@ -79,6 +80,7 @@ typedef struct {
     int art_loaded;
     int latest_slot, resume, latest_level;
     Uint8 advance[4][95];
+    Updates updates;
     PackInstall install;
     SDL_Thread *transfer;
 } Launcher;
@@ -345,7 +347,8 @@ int main(int argc,char **argv) {
     if(argc==4&&!strcmp(argv[1],"--import-mac")){char error[512];int ok=mac_import_disk(argv[2],argv[3],error,sizeof(error));if(!ok)fprintf(stderr,"%s\n",error);SDL_free(a.base);return ok?0:1;}
     /* Preserve --version, replay, screenshot and other command-line workflows. */
     int force_packs=argc==2 && !strcmp(argv[1],"--packs");
-    if(argc>1 && !force_packs){int result=launch_engine(&a,argc,argv,NULL);SDL_free(a.base);return result?result-1:1;}
+    int force_updates=argc==2 && !strcmp(argv[1],"--updates");
+    if(argc>1 && !force_packs && !force_updates){int result=launch_engine(&a,argc,argv,NULL);SDL_free(a.base);return result?result-1:1;}
     a.pack=join(a.base,"data/res_mac_native_full.pak");a.config=join(a.base,"data/mac-launcher.cfg");
     if(!a.pack||!a.config){free(a.pack);free(a.config);SDL_free(a.base);return 1;}
     int play=0,result=1;
@@ -374,7 +377,7 @@ int main(int argc,char **argv) {
         SDL_GameControllerUpdate();
         if(a.pad && SDL_GameControllerGetButton(a.pad,SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) force_packs=1;
     }
-    if(a.skip && !force_packs && a.active>=0) {
+    if(a.skip && !force_packs && !force_updates && a.active>=0) {
         int shift=0;
 #ifdef _WIN32
         shift=(GetAsyncKeyState(VK_SHIFT)&0x8000)!=0;
@@ -408,7 +411,7 @@ int main(int argc,char **argv) {
         if(!shift){play=1;goto cleanup;}
         force_packs=1;
     }
-    int initial_page=force_packs?PACK_PAGE:(a.ready || a.saved_choice)?PLAY_PAGE:0;
+    int initial_page=force_updates?UPDATE_PAGE:force_packs?PACK_PAGE:(a.ready || a.saved_choice)?PLAY_PAGE:0;
     /* A clean release starts in Play. Keep disk auto-discovery for existing workflows. */
     if(!initial_page && a.installed[DOS]==1 && status==0 && !readable(a.config)) {
         char *found=NULL;
@@ -445,7 +448,23 @@ int main(int argc,char **argv) {
         }
     }
     result=0;
+    begin_update(&a,0);
+#ifdef _WIN32
+    char *error_path=join(a.base,"runtime/update-error.txt");
+    if(error_path && readable(error_path)){
+        SDL_strlcpy(a.notice,"Update failed. Check permissions and free space.",sizeof(a.notice));
+        wchar_t *err=wide(error_path);
+        if(err)DeleteFileW(err);
+        free(err);
+    }
+    free(error_path);
+    char *running=join(a.base,"runtime/prince-update-running.exe");
+    wchar_t *old=running?wide(running):NULL;
+    if(old)DeleteFileW(old);
+    free(old);free(running);
+#endif
     while(a.running) {
+        poll_updates(&a);
         if(a.transfer && SDL_AtomicGet(&a.install.done)) finish_install(&a);
         if(a.worker&&SDL_AtomicGet(&a.job.done)) {
             SDL_WaitThread(a.worker,NULL);a.worker=NULL;a.ready=a.job.success||mac_import_pack_status(a.pack)==1;a.disk_found=readable(a.disk);
@@ -459,7 +478,7 @@ int main(int argc,char **argv) {
         SDL_Event event;
         while(a.running&&SDL_PollEvent(&event)) {
             if(launch_pad_event(&a,&event))continue;
-            if(event.type==SDL_QUIT)a.running=0;
+            if(event.type==SDL_QUIT && !a.updates.applying)a.running=0;
             if(a.page) {
                 if(event.type==SDL_MOUSEMOTION){a.mx=event.motion.x;a.my=event.motion.y;}
                 if((event.type==SDL_KEYDOWN && !event.key.repeat && manager_key(&a,event.key.keysym.sym)) ||
@@ -507,11 +526,22 @@ int main(int argc,char **argv) {
     }
     if(a.worker)SDL_WaitThread(a.worker,NULL); /* Finish the atomic import before exit. */
 cleanup:
+    if(a.updates.process){
+        update_cancel(&a.updates);
+        update_exit(&a.updates,1);
+    }
     if(a.transfer){SDL_AtomicSet(&a.install.cancel,1);SDL_WaitThread(a.transfer,NULL);}
     SDL_free(a.install.local);
     if(a.renderer) SDL_DestroyRenderer(a.renderer);
     if(a.window) SDL_DestroyWindow(a.window);
     SDL_Quit();
+#ifndef _WIN32
+    if(a.updates.restart){
+        char *path=join(a.base,"prince");
+        if(path)execl(path,path,"--updates",(char*)NULL);
+        free(path);result=1;
+    }
+#endif
     if(play) SDL_setenv("PPR_LAUNCHER_SESSION",a.skip?"skip":"show",1);
     if(play) result=launch_engine(&a,1,argv,play==1?candidate_paks[a.active].id:"dos")?0:1;
 #ifndef _WIN32

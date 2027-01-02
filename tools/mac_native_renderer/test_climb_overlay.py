@@ -61,7 +61,7 @@ def main():
     parser.add_argument('--floors', action='store_true', help='also audit interactive-floor transitions')
     parser.add_argument('--architecture', action='store_true', help='also audit gates, exits, chompers and mirrors')
     parser.add_argument('--palace', action='store_true', help='also check native palace walls against recovered Mac fixtures')
-    parser.add_argument('--props', action='store_true', help='also audit potion types, pickups, torches and static props')
+    parser.add_argument('--props', action='store_true', help='audit potions and floor swords, plus torches and static props on Classic')
     parser.add_argument('--torches', action='store_true', help='audit all Sands torch poses, real flicker steps and linked-room edges')
     parser.add_argument('--hang-torches-only', action='store_true', help='only audit torch MID overlays while hanging/climbing')
     parser.add_argument('--torches-only', action='store_true', help='only render/audit torches; supports comparison with earlier Sands packs')
@@ -82,7 +82,7 @@ def main():
         parser.error('--sheath requires --graphics sands_time')
     if args.torches and args.graphics!='sands_time':parser.error('--torches requires --graphics sands_time')
     if args.flame_lifecycle and args.graphics!='sands_time':parser.error('--flame-lifecycle requires --graphics sands_time')
-    if args.graphics != 'mac_native_full' and (args.palace or args.props or args.combat or args.ui or args.lifecycle):
+    if args.graphics != 'mac_native_full' and (args.palace or args.combat or args.ui or args.lifecycle):
         parser.error('original-Mac pixel/lifecycle oracles require --graphics mac_native_full')
     check_asset_registration(args.graphics,run_root/f'data/res_{args.graphics}.pak')
     makefile = (ROOT / 'src/Makefile').read_text()

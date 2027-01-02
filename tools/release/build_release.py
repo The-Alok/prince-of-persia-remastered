@@ -11,6 +11,7 @@ import re
 import subprocess
 import tarfile
 import zipfile
+from build_updater import build_updater
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = re.search(r'^#define REMASTERED_VERSION "([^"]+)"', (ROOT/'src/config.h').read_text(), re.M)[1]
@@ -27,6 +28,7 @@ def command(*args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--platform', choices=['linux', 'windows'], default='linux')
+    parser.add_argument('--linux-runtime', type=Path, default=ROOT/'.build/linux/runtime')
     parser.add_argument('--windows-runtime', type=Path, default=ROOT/'.build/windows/runtime')
     parser.add_argument('--output', type=Path, default=ROOT/'dist')
     parser.add_argument('--source-ref', help='exact source commit/tag; defaults to HEAD in a Git checkout')
@@ -95,22 +97,42 @@ def main():
     if args.platform == 'linux':
         if platform.system() != 'Linux' or platform.machine() != 'x86_64':
             raise SystemExit('Linux x64 packaging requires a Linux x64 build host.')
-        if f'v{VERSION}' not in command(str(ROOT/'prince'), '--version'):
-            raise SystemExit('Rebuild prince with the current version before packaging.')
-        add(ROOT/'prince')
-        if not (ROOT/'runtime/prince-engine').is_file():
-            raise SystemExit('Build both the launcher and runtime/prince-engine with make -C src.')
-        add(ROOT/'runtime/prince-engine')
+        runtime = args.linux_runtime.resolve()
+        binaries = [runtime/'prince', runtime/'runtime/prince-engine']
+        lib = runtime/'runtime/lib'
+        bundled = ['libSDL2-2.0.so.0','libSDL2_image-2.0.so.0','libcrypto.so.3','libpng16.so.16','libz.so.1']
+        if not all(p.is_file() for p in binaries+[lib/name for name in bundled]):
+            raise SystemExit('Build the portable runtime with tools/release/build_linux.py first.')
+        if f'v{VERSION}' not in command(str(binaries[0]), '--version'):
+            raise SystemExit('Rebuild the portable runtime with the current version.')
+        for path in binaries + [lib/name for name in bundled]:
+            add(path, path.relative_to(runtime).as_posix())
+        for name in ('SDL2','SDL2_image','libssl3','libpng16-16','zlib1g','Apache-2.0'):
+            path = runtime/'licenses'/(name+'.txt')
+            if not path.is_file():
+                raise SystemExit(f'Missing license {name}')
+            add(path, 'licenses/'+path.name)
         add(ROOT/'tools/release/launch.sh', 'launch.sh')
         executable_names.update(('prince', 'runtime/prince-engine', 'launch.sh'))
-        dependencies = command('ldd', 'prince') + command('ldd', 'runtime/prince-engine')
-        if 'not found' in dependencies:
-            raise SystemExit('A runtime library is missing.')
-        versions = sorted(set(re.findall(r'GLIBC_([0-9.]+)', command('readelf', '--version-info', 'prince') + command('readelf', '--version-info', 'runtime/prince-engine'))),
-                          key=lambda value: tuple(map(int, value.split('.'))))
-        metadata.update(build_os=platform.freedesktop_os_release().get('PRETTY_NAME'),
-                        required_glibc_symbol_versions=versions,
-                        dynamic_dependencies=dependencies.splitlines(), bundled_sdl_libraries=False)
+        core = {'libc.so.6','libdl.so.2','libpthread.so.0','libm.so.6','librt.so.1'}
+        for binary in binaries:
+            dependencies = command('ldd', str(binary))
+            if 'not found' in dependencies:
+                raise SystemExit('Unresolved runtime library.')
+            for line in dependencies.splitlines():
+                if ' => ' not in line:
+                    continue
+                name, location = line.strip().split(' => ', 1)
+                if name in core:
+                    continue
+                if name not in bundled or not location.startswith(str(lib/name)+' ('):
+                    raise SystemExit(f'Unexpected external dependency: {line}')
+        info = ''.join(command('readelf','--version-info',str(p)) for p in binaries+[lib/n for n in bundled])
+        versions = sorted(set(re.findall(r'GLIBC_([0-9.]+)', info)),key=lambda value: tuple(map(int,value.split('.'))))
+        if tuple(map(int,versions[-1].split('.'))) > (2,36):
+            raise SystemExit(f'Build against an older Linux sysroot. Found GLIBC_{versions[-1]}.')
+        metadata.update(required_glibc_symbol_versions=versions, bundled_sdl_libraries=True,
+                        bundled_libraries=bundled)
     else:
         runtime = args.windows_runtime.resolve()
         binary = runtime/'prince.exe'
@@ -126,6 +148,12 @@ def main():
                     add(path, relative.as_posix())
         contents['launch.bat'] = b'@echo off\r\ncd /d "%~dp0"\r\nstart "" "%~dp0prince.exe" %*\r\n'
         metadata.update(bundled_runtime='See BUILD_INFO_WINDOWS.json and licenses/', native_windows_playtest='pending')
+    updater = build_updater(args.platform, runtime)
+    relative = updater.relative_to(runtime).as_posix()
+    add(updater,relative)
+    executable_names.add(relative)
+    add(runtime/'licenses/Go.txt','licenses/Go.txt')
+    contents['runtime/version.txt'] = (VERSION+'\n').encode()
     packs = {name for name in contents if name.lower().endswith(('.pak', '.ppr'))}
     if packs != {'data/res_dos.pak'}:
         raise SystemExit(f'Expected only DOS Classic in release, got {packs}')

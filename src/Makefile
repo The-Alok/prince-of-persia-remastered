@@ -28,7 +28,7 @@ seg008.o: mac_palace_palette.h sands_time_palette.h
 seg006.o: mac_sword_table.h
 
 clean:
-	$(RM) $(OBJ) launcher.o pack_install.o mac_asset_import.o mac_archive.o $(BIN) $(ENGINE)
+	$(RM) $(OBJ) launcher.o pack_install.o mac_asset_import.o mac_archive.o $(BIN) $(ENGINE) ../runtime/prince-update
 
 install:
 	./install.sh
@@ -51,9 +51,9 @@ $(BIN): launcher.o pack_install.o mac_asset_import.o mac_archive.o
 
 mac_archive.o: third_party/libxad/stuffit.inc third_party/libxad/compress.inc
 
-launcher.o: launcher_packs.inc pack_catalog.h pack_install.h
+launcher.o: launcher_updates.h launcher_updates.inc launcher_packs.inc pack_catalog.h pack_install.h
 pack_install.o: pack_install.h pack_downloads.inc
-pak.o: pack_catalog.h sands_steel.inc
+pak.o: pack_catalog.h sands_steel.inc sands_pose_art.inc
 
 seg000.o: save_slots.inc
 menu.o: slot_menu.inc quickload_hold.inc
@@ -76,6 +76,14 @@ menu.o: trial_menu.inc
 menu.o: statistics_menu.inc achievement_menu.inc
 menu.o: map_menu.inc
 seg009.o: ambience.inc
-seg008.o: character_shadows.inc sands_effects.inc
+seg008.o: character_shadows.inc sands_effects.inc sands_gilded_ash.inc
 lighting.o: ambient_lighting.inc room_particles.inc room_weather.inc
 sands_dungeon.o: sands_cellar.inc
+
+# Optional in development. Release builders always include the helper.
+ifneq ($(shell command -v go 2>/dev/null),)
+all: updater
+endif
+.PHONY: updater
+updater:
+	cd ../tools/updater && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o ../../runtime/prince-update .

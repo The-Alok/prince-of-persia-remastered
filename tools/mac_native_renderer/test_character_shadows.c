@@ -71,7 +71,7 @@ static int compare(const char *name, bool guard) {
 		byte *a = before + index, *b = (byte *)s->pixels + index;
 		if (!memcmp(a, b, 3)) continue;
 		if (body_pixel(mask, x, y, a, b)) continue;
-		for (int c = 0; c < 3; ++c) assert(b[c] <= a[c] && b[c] >= a[c]*.80);
+		for (int c = 0; c < 3; ++c) assert(b[c] <= a[c] && b[c] >= a[c] - (a[c]*56 + 128)/256);
 		assert(y >= 224 && y < front);
 		// Reject any pixel past the sloping end of the test ledge.
 		if (level.fg[14] == tiles_0_empty) assert(x < 4*64 + 2*(front-y));
@@ -119,7 +119,7 @@ static shadow_bounds measure_cast(void) {
 			continue;
 		}
 		assert(y >= 224 && y < (uses_mac_native_full() ? 246 : 252));
-		for (int c = 0; c < 3; ++c) assert(b[c] <= a[c] && b[c] >= a[c]*.80);
+		for (int c = 0; c < 3; ++c) assert(b[c] <= a[c] && b[c] >= a[c] - (a[c]*56 + 128)/256);
 		bounds.left = MIN(bounds.left, x);
 		bounds.right = MAX(bounds.right, x);
 		bounds.top = MIN(bounds.top, y);
@@ -217,6 +217,7 @@ static void check_combat(bool guard) {
 			fighter->frame = poses[i];
 			shadow_bounds contact = measure_cast();
 			int sole = guard ? 233 : (poses[i] == 172 ? 231 : 235);
+			if (!guard && uses_sands_time()) sole += 3;
 			assert(abs(contact.top + contact.bottom - 2 * sole) <= 1);
 		}
 
@@ -233,7 +234,8 @@ static void check_combat(bool guard) {
 		if (guard) guardhp_delta = -1; else hitp_delta = -1;
 		redraw_screen(0);
 		assert(objtable_count == 3 && objtable[1].obj_type == 5 && objtable[2].obj_type == 3);
-		assert(objtable[1].render_dy == -6 && objtable[0].render_dy == -6);
+		int dy = !guard && uses_sands_time() ? -3 : -6;
+		assert(objtable[1].render_dy == dy && objtable[0].render_dy == dy);
 		assert(objtable[2].id == blade.id && objtable[2].render_dx == blade.render_dx &&
 		       objtable[2].render_dy == blade.render_dy);
 		assert(memcmp(clean, s->pixels, size));

@@ -71,7 +71,7 @@ static void pose(const char* tag) {
 		capture(armed);
 		have_sword = 0;
 	}
-	if (uses_sands_time() && !left && Kid.frame >= 137 && Kid.frame <= 144) {
+	if (uses_sands_time() && Kid.frame >= 137 && Kid.frame <= 144) {
 		have_sword = -1;
 		capture(!strcmp(tag, "descend") ? "descend-sword" : "climb-sword");
 		have_sword = 0;
@@ -111,6 +111,93 @@ static void check_ground(void) {
 			assert(!memcmp(&Guard, &saved, sizeof(Guard)));
 		}
 		Guard.direction = dir_56_none;
+	}
+}
+
+/* Playtest rooms. Exercise the actual transition through the airborne
+ * descent and immediate release, before the normal swinging hang. */
+static void sands_room(int number, int room, int row, int x) {
+	free_peels();
+	load_lev_spr(number);
+	load_level();
+	drawn_room = room;
+	load_room_links();
+	get_room_address(room);
+	mobs_count = trobs_count = 0;
+	Guard.direction = dir_56_none;
+	Kid = (char_type){.room=room, .curr_row=row, .x=x, .y=y_land[row+1],
+	                  .frame=frame_15_stand, .direction=dir_FF_left, .alive=-1};
+	Char = Kid;
+	load_fram_det_col();
+	Kid = Char;
+}
+
+static void check_sands_descent(void) {
+	left = 1;
+	is_validate_mode = 1;
+	have_sword = -1;
+	sands_room(2, 20, 1, 144);
+	assert((curr_room_tiles[25]&31) == tiles_3_pillar && (curr_room_tiles[26]&31) == tiles_2_spike);
+	Kid.room = 0;
+	capture_frame("pillar", 0);
+	Kid.room = drawn_room;
+	Char = Kid;
+	control_forward = 0;
+	down_pressed();
+	const int frames[] = {148,145,144,143,142,141,140,138,136,91,81,82,83,84,85,15};
+	SDL_Surface *s = offscreen_surface;
+	size_t size = s->pitch * s->h;
+	byte *moving = malloc(size);
+	assert(moving);
+	for (int i=0; i<COUNT(frames); ++i) {
+		if (i==10) hang_fall();
+		play_seq();
+		load_fram_det_col();
+		Kid = Char;
+		assert(Kid.frame == frames[i]);
+		memset(table_counts, 0, sizeof(table_counts));
+		draw_moving();
+		draw_tables();
+		memcpy(moving, s->pixels, size);
+		capture("pillar");
+		assert(!memcmp(moving, s->pixels, size));
+	}
+	free(moving);
+
+	sands_room(3, 18, 0, 76);
+	assert((curr_room_tiles[0]&31) == tiles_0_empty && (curr_room_tiles[1]&31) == tiles_19_torch);
+	Kid.room = 0;
+	capture_frame("slope", 0);
+	Kid.room = drawn_room;
+	capture("slope");
+	have_sword = 0;
+	capture("bare-hand");
+
+	/* Level 3, room 14 has a single floor between two gaps. Walk to
+	 * the right stop with the actual safe-step script, then turn. */
+	sands_room(3, 14, 0, 140);
+	assert((curr_room_tiles[5]&31) == tiles_1_floor && !(curr_room_tiles[6]&31));
+	Kid.room = 0;
+	capture_frame("narrow", 0);
+	Kid.room = drawn_room;
+	Kid.direction = dir_0_right;
+	have_sword = -1;
+	Char = Kid;
+	load_fram_det_col();
+	seqtbl_offset_char(seq_39_safe_step_11);
+	for (int i=0; i<13; ++i) {
+		play_seq();
+		load_fram_det_col();
+		Kid = Char;
+		capture("narrow");
+	}
+	assert(Kid.x == 151 && Kid.frame == frame_15_stand);
+	seqtbl_offset_char(seq_5_turn);
+	for (int i=0; i<9; ++i) {
+		play_seq();
+		load_fram_det_col();
+		Kid = Char;
+		capture("narrow-turn");
 	}
 }
 
@@ -177,5 +264,6 @@ void __wrap_check_quick_op(void) {
 			sequence("rise", 11);
 		}
 	}
+	if (uses_sands_time()) check_sands_descent();
 	exit(0);
 }

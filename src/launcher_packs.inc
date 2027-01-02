@@ -1,7 +1,7 @@
 /* Graphics pack browser for launcher.c. SDL logical coordinates are local to
  * this window. Preview captures never go through the game renderer.
  * SPDX-License-Identifier: GPL-3.0-or-later */
-enum { MW=960, MH=760, MAC=0, DOS=1, SANDS=5, PLAY_PAGE=1, PACK_PAGE=2 };
+enum { MW=960, MH=760, MAC=0, DOS=1, SANDS=5, PLAY_PAGE=1, PACK_PAGE=2, UPDATE_PAGE=3 };
 enum { SMALL, BOLD, BODY, TITLE_FONT };
 static const SDL_Color navy={12,20,37,255}, panel={16,26,45,255}, rule={49,64,90,255},
     amber={239,188,103,255}, soft={169,184,208,255}, mint={115,218,180,255}, cream={255,241,213,255};
@@ -106,6 +106,7 @@ static int first_ready(Launcher *a) {
     return -1;
 }
 
+static void update_source(Launcher *a,int i,int replace);
 static void scan_packs(Launcher *a) {
     for(int i=0;i<PACK_COUNT;i++) {
         a->installed[i]=i==MAC?mac_import_pack_status(a->paths[i]):pack_file_status(a->paths[i]);
@@ -114,6 +115,7 @@ static void scan_packs(Launcher *a) {
     a->ready=a->installed[MAC]==1;
     if(a->active<0 || a->installed[a->active]!=1) a->active=first_ready(a);
     pack_source(&a->install,a->base,candidate_paks[a->selected].id);
+    update_source(a,a->selected,0);
 }
 
 static void preferences(Launcher *a) {
@@ -142,11 +144,13 @@ static int save_choice(Launcher *a,int i,int skip) {
 
 static void select_pack(Launcher *a,int i) {
     pack_source(&a->install,a->base,candidate_paks[i].id);
+    update_source(a,i,0);
     a->selected=i;a->confirm=0;a->notice[0]=0;
     if(i!=SANDS && a->scene==2) a->scene=0;
 }
 static void page(Launcher *a,int p) {
     int resize=(a->page==0 && p!=0 && !a->art_loaded);
+    if(p==UPDATE_PAGE)a->updates.row=0;
     a->page=p; a->confirm=0; a->notice[0]=0;
     if(p) open_art(a);
     if(resize) {
@@ -242,6 +246,8 @@ static void scan_manual_slots(Launcher *a) {
     }
 }
 
+#include "launcher_updates.inc"
+
 static void draw_manager(Launcher *a) {
     SDL_Renderer *r=a->renderer;
     int library=a->page==PACK_PAGE, i=library?a->selected:a->active, x=library?318:176;
@@ -262,10 +268,16 @@ static void draw_manager(Launcher *a) {
     line(r,43,36,55,55,amber);line(r,55,36,43,55,amber);
     text(r,84,24,3,"PRINCE OF PERSIA",ink);
     text(r,85,53,2,"REMASTERED",amber);
-    centered(a,play_tab,BOLD,library?soft:amber,"Play");
+    int updates[PACK_COUNT+1],total=pending(a,updates);
+    int on_updates=a->page==UPDATE_PAGE;
+    SDL_snprintf(buf,sizeof(buf),total?"Updates  (%d)":"Updates",total);
+    centered(a,updates_tab,BOLD,total || on_updates?amber:soft,buf);
+    if(total)fill(r,(SDL_Rect){updates_tab.x+31,39,7,7},mint);
+    centered(a,play_tab,BOLD,a->page==PLAY_PAGE?amber:soft,"Play");
     centered(a,packs_tab,BOLD,library?amber:soft,"Graphics Packs");
-    SDL_Rect tab=library?packs_tab:play_tab;
+    SDL_Rect tab=on_updates?updates_tab:library?packs_tab:play_tab;
     fill(r,(SDL_Rect){tab.x,81,tab.w,3},amber);
+    if(on_updates){draw_updates(a);return;}
     if(library) {
         fill(r,(SDL_Rect){0,84,288,622},panel);
         line(r,287,84,287,706,rule);
@@ -285,11 +297,12 @@ static void draw_manager(Launcher *a) {
             scene(a,p,0,thumb,1); border(r,thumb,rule);
             int active=p==a->active;
             SDL_Color c=p==i?amber:ink;
-            label(a,90,b.y+(active?21:31),BOLD,c,candidate_paks[p].name);
+            int update=a->installed[p]==1 && a->updates.packs[p].previous[0];
+            label(a,90,b.y+(active || update?21:31),BOLD,c,candidate_paks[p].name);
             if(active) {
                 int y=b.y+43;
-                checkmark(r,90,y,mint);label(a,108,y,SMALL,mint,"Active");
-            }
+                checkmark(r,90,y,mint);label(a,108,y,SMALL,mint,update?"Active   /   Update":"Active");
+            } else if(update)label(a,90,b.y+43,SMALL,amber,"Update available");
         }
     }
     if(!a->ready && !a->transfer) {
@@ -373,7 +386,8 @@ static void draw_manager(Launcher *a) {
             pad_label(a->pad,SOUTH),pad_label(a->pad,EAST),pad_label(a->pad,LB),pad_label(a->pad,RB),
             pad_label(a->pad,NORTH),library && !a->ready?"    Start Setup":"");
         label(a,305,733,SMALL,amber,buf);
-    } else label(a,556,733,SMALL,soft,"Hold Shift at startup to reopen the launcher");
+    } else if(total)label(a,510,733,BOLD,amber,"Update available    /    Press U to view");
+    else label(a,556,733,SMALL,soft,"Hold Shift at startup to reopen the launcher");
 }
 
 static void start_install(Launcher *a) {
@@ -388,12 +402,28 @@ static void start_install(Launcher *a) {
 
 static void finish_install(Launcher *a) {
     SDL_WaitThread(a->transfer,NULL);a->transfer=NULL;
+    int updating=a->install.previous_sha!=NULL;
+    if(updating && a->install.success) a->updates.packs[a->selected].previous[0]=0;
+    a->updates.row=0;
     scan_packs(a);
-    SDL_strlcpy(a->notice,a->install.success?"Pack installed.":a->install.message,sizeof(a->notice));
+    SDL_strlcpy(a->notice,a->install.success && updating?"Pack updated.":a->install.success?"Pack installed.":a->install.message,sizeof(a->notice));
 }
 
 /* Return one when the caller should launch the active selection. */
 static int manager_click(Launcher *a,int x,int y) {
+    if(!a->transfer && !a->updates.busy){
+        int list[PACK_COUNT+1];
+        if(inside(x,y,updates_tab) || (!a->pad && a->page!=UPDATE_PAGE &&
+           pending(a,list) && inside(x,y,(SDL_Rect){500,708,440,48}))){
+            page(a,UPDATE_PAGE);return 0;
+        }
+    }
+    if(a->page==UPDATE_PAGE){
+        if(!a->transfer && !a->updates.busy && inside(x,y,play_tab))page(a,PLAY_PAGE);
+        else if(!a->transfer && !a->updates.busy && inside(x,y,packs_tab))page(a,PACK_PAGE);
+        else update_action(a,x,y,0);
+        return 0;
+    }
     int i=a->page==PLAY_PAGE?a->active:a->selected;
     if(a->transfer) {
         if(inside(x,y,action_box(a)) && SDL_AtomicGet(&a->install.percent)<97) SDL_AtomicSet(&a->install.cancel,1);
@@ -444,6 +474,8 @@ static int manager_click(Launcher *a,int x,int y) {
 }
 
 static int manager_key(Launcher *a,SDL_Keycode key) {
+    if(a->page==UPDATE_PAGE){update_action(a,-1,-1,key);return 0;}
+    if(!a->transfer && key==SDLK_u){page(a,UPDATE_PAGE);return 0;}
     if(key==SDLK_ESCAPE) {
         if(a->transfer) {if(SDL_AtomicGet(&a->install.percent)<97) SDL_AtomicSet(&a->install.cancel,1);}
         else if(a->confirm) a->confirm=0;
@@ -455,7 +487,7 @@ static int manager_key(Launcher *a,SDL_Keycode key) {
         if(key==SDLK_RETURN || key==SDLK_KP_ENTER) return manager_click(a,action_box(a).x,primary.y);
         if(key==SDLK_DELETE && a->page==PACK_PAGE && removable(a,a->selected))
             manager_click(a,secondary.x,secondary.y);
-        if(key==SDLK_TAB) page(a,a->page==PLAY_PAGE?PACK_PAGE:PLAY_PAGE);
+        if(key==SDLK_TAB) page(a,a->page==PLAY_PAGE?PACK_PAGE:UPDATE_PAGE);
         if(key==SDLK_LEFT || key==SDLK_RIGHT) {
             int total=(a->page==PLAY_PAGE?a->active:a->selected)==SANDS?3:2;
             a->scene=(a->scene+(key==SDLK_LEFT?total-1:1))%total;

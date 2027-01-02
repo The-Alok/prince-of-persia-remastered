@@ -2,7 +2,7 @@
 
 Play Jordan Mechner’s original adventure with six graphics styles, modern saves and optional assists. This unofficial fan project builds on [SDLPoP](https://github.com/NagyD/SDLPoP).
 
-**[Download v1.1.7](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
+**[Download v1.2.0](#downloads)** · [Choose a graphics pack](#graphics-packs) · [Controls and settings](#player-guide) · [Report a bug](https://github.com/The-Alok/prince-of-persia-remastered/issues)
 
 ![Dungeon and palace scenes cycling through Sands Reimagined, DOS Classic, Macintosh Classic, SNES Crimson, SNES Emerald and SNES Midnight](doc/images/packs.gif)
 
@@ -23,21 +23,30 @@ Play Jordan Mechner’s original adventure with six graphics styles, modern save
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [v1.1.7 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.7/prince-of-persia-remastered-v1.1.7-windows-x86_64.zip) | Extract and open `prince.exe` |
-| Linux x64 | [v1.1.7 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.7/prince-of-persia-remastered-v1.1.7-linux-x86_64.tar.gz) | Extract and run `./prince` |
-| macOS Apple Silicon | [v1.1.7 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.7/prince-of-persia-remastered-v1.1.7-macos-arm64.dmg) | Drag the app to Applications |
+| Windows x64 | [v1.2.0 ZIP](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.2.0/prince-of-persia-remastered-v1.2.0-windows-x86_64.zip) | Extract and open `prince.exe` |
+| Linux x64 | [v1.2.0 tar.gz](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.2.0/prince-of-persia-remastered-v1.2.0-linux-x86_64.tar.gz) | Extract and run `./prince` |
+| macOS Apple Silicon | [v1.2.0 DMG](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.2.0/prince-of-persia-remastered-v1.2.0-macos-arm64.dmg) | Drag the app to Applications |
 
-[v1.1.7 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.1.7) · [v1.1.7 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.1.7/SHA256SUMS-v1.1.7.txt)
+[v1.2.0 release notes](https://github.com/The-Alok/prince-of-persia-remastered/releases/tag/v1.2.0) · [v1.2.0 SHA-256 checksums](https://github.com/The-Alok/prince-of-persia-remastered/releases/download/v1.2.0/SHA256SUMS-v1.2.0.txt)
+
+## Launcher updates and Steam Deck
+
+**Starting with v1.2.0** the launcher checks for a newer stable game release and updated artwork when it opens. If you use v1.1.7 or earlier, install v1.2.0 once to get the updater. Back up your existing folder before upgrading.
+
+- Select **Updates** or press **U** to see downloads and sizes. Select a row, choose **Update game** or **Update pack**, then confirm. A game update restarts the launcher. A pack update keeps the current selection.
+- On a controller, use the shoulders to change tabs, Up and Down to choose, and Select to confirm. Hold the left shoulder or Shift during startup if you normally skip the launcher.
+- You can play while offline. **Check again** retries when you reconnect. Updates keep saves, settings, mods, replays and optional packs. Only recognized older artwork is eligible for replacement. DOS Classic comes with game updates.
+- **Steam Deck** — In Desktop Mode, extract the entire v1.2.0 Linux archive into a writable folder under Home. Add the extracted `prince` executable as a non-Steam game. Leave forced Proton compatibility off. Keep the `runtime` folder beside `prince`. SDL2, SDL2_image, libpng, zlib, OpenSSL's crypto library and the download client are included. No package manager or system changes are needed.
 
 ## Graphics packs
 
-**New in v1.1.7** — Macintosh Classic and Sands Reimagined now keep platforms aligned across room edges, damage flashes and partial redraws. Retry and rewind prompts have room for the full lettering.
+**New in v1.2.0** — Sands Reimagined gives the Shadow a charcoal and gold appearance, keeps reflections inside the mirror, and improves climbing, footing and sword placement. Dynamic Character Shadows are enabled by default on fresh installations.
 
 **Sands Reimagined** — Parries light both fighters, sword blades reflect light, and hits produce a short burst of blood. Look for lit storage cells, casks and pottery in the dungeons, a gold-framed mirror in Level 4 and corrected flames in the Princess’s room. These effects apply automatically. The existing flashing preference still controls flash intensity.
 
-**[Download Sands Reimagined](https://prince-remastered-packs.pages.dev/fac0108b4a7f/sands-time.ppr)** or install it through **Graphics Packs**. If you have the artwork from v1.1.5 or v1.1.6, updating the game is enough.
+**[Download Sands Reimagined](https://prince-remastered-packs.pages.dev/fac0108b4a7f/sands-time.ppr)** or install it through **Graphics Packs**. If you installed the artwork from v1.1.5 through v1.1.7, keep it. The new visuals come with the game.
 
-**Updating Sands Reimagined** — If you still use artwork from before v1.1.5 and want the revised movement poses and polished steel chompers, close the game first. Move any existing `data/res_sands_time.pak`, `data/res_sands_time.pak.disabled` and `sands-time.ppr` to a safe folder outside the installation, then download Sands Reimagined again. On macOS, look under `~/Library/Application Support/PrinceRemastered/`.
+**Updating Sands Reimagined** — In v1.2.0, go to **Updates → Sands Reimagined → Update pack**. The launcher recognizes the original v1.1.1 through v1.1.4 artwork even if an older offline add-on is still present.
 
 **DOS Classic** is included and works offline. For another look, open **Graphics Packs**, select a preview, then choose **Download & install → Use this pack**.
 
@@ -80,13 +89,13 @@ Download a `.ppr` from the [graphics library](https://prince-remastered-packs.pa
 
 Use **arrows** to move, jump and crouch. Hold **Shift** to grab, step carefully or use the sword. **Esc** opens the pause menu, **F6** quicksaves, holding **F9** quickloads, **F7** changes filters and **F8** cycles installed packs.
 
-Linux needs SDL2, SDL2_image, OpenSSL and curl. On Debian or Ubuntu, install `libsdl2-2.0-0 libsdl2-image-2.0-0 libssl3 curl`. The macOS app is ad hoc signed and has not been notarized.
+The older v1.1.7 Linux archive relies on system libraries. The portable v1.2.0 build includes its own libraries. The macOS app is ad hoc signed and has not been notarized.
 
 </details>
 
 ## Player guide
 
-The defaults below apply to a fresh installation of v1.1.7. Existing settings may carry over when you upgrade.
+The defaults below apply to a fresh installation of v1.2.0. Existing settings may carry over when you upgrade.
 
 <details>
 <summary>Menus, maps, time trials, achievements and controls</summary>
@@ -211,7 +220,7 @@ Try Medium with headphones in the first room. The torches crackle on the left an
 
 ### Room lighting and particles
 
-Open **Settings → Visuals** to adjust the effects independently. Warm torchlight, dust and embers, drips and sunbeams, fading and flashing default to on. Ambient lighting and Dynamic Character Shadows default to off.
+Open **Settings → Visuals** to adjust the effects independently. Warm torchlight, dust and embers, drips and sunbeams, fading, flashing and Dynamic Character Shadows default to on. Ambient lighting defaults to off.
 
 - **Ambient lighting** adds cool dungeon shadows under platforms and along walls, with warmer daylight in palace rooms. Shadows update when loose floors fall.
 - **Dynamic Character Shadows** adds soft shadows under the Prince and guards. Up to two nearby torches on the same floor cast faint shadows that change direction as characters pass. The Prince and guards briefly darken as they pass in front of a flame. Shadows fade during jumps and stop at ledges. This option works independently of Warm torchlight.

@@ -523,7 +523,7 @@ void set_options_to_default() {
 	enable_quicksave_penalty = 1;
 	enable_replay = 1;
 #ifdef USE_LIGHTING
-	dynamic_character_shadows = 0;
+	dynamic_character_shadows = 1;
 	warm_torchlight = 1;
 	ambient_lighting = 0;
 	dust_and_embers = 1;

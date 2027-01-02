@@ -206,6 +206,48 @@ static void check_pickup(int id) {
 	printf("PASS pickup L%d face=%d, eight flash phases, inversion and cleanup\n",id,face);
 }
 
+static void check_sands_poses(void) {
+	for (int carried=0; carried<=1; ++carried) {
+		const char *folder = carried ? "KIDSHEATH" : "KID";
+		for (int pose=0; pose<2; ++pose) {
+			int rid=pose ? 611 : 425;
+			int size;
+			SDL_Surface *s = load_image_from_pak(folder,rid);
+			byte *raw = load_data_from_pak(folder,rid,"png",&size);
+			assert(s && raw && size >= s->w*s->h);
+			const byte *source = raw+size-s->w*s->h;
+			short ox,oy;
+			assert(get_native_image_origin(s,&ox,&oy));
+			if (rid==425) {
+				assert(ox==(carried?-17:-15) && oy==55);
+				// A1 keeps the rear arm hidden, with one clean reach above the head.
+				int trim = -15-ox;
+				Uint32 crc = 0;
+				for (int y=0; y<23; ++y) {
+					const byte *row = (byte*)s->pixels+y*s->pitch;
+					crc = SDL_crc32(crc, row, s->w);
+					if (y<14) for (int x=52; x<67; ++x) assert(!row[x-trim]);
+				}
+				// Check the reviewed hand, shoulder and face in both indexed palettes.
+				assert(crc==(carried ? 0x5320c721u : 0x6f3519f1u));
+			} else {
+				assert(ox==3 && oy==82);
+				for (int y=0; y<18; ++y) for (int x=0; x<s->w; ++x) {
+					byte k=((byte*)s->pixels)[y*s->pitch+x];
+					byte original=source[y*s->w+x];
+					if (x<22 || x>32 || y<4 || y>13) assert(k==original);
+					assert(!!k==!!original);
+					if (x>=24 && x<=29 && y>=5 && y<=9)
+						assert(k && s->format->palette->colors[k].b<100);
+				}
+			}
+			SDL_FreeSurface(s);
+			free(raw);
+		}
+	}
+	puts("PASS Sands A1 jump reach, shoulder, head, hair shading and overhead blade in both body sets");
+}
+
 static void check_steel(void) {
 	for (int i=0;i<36;i++) {
 		int rid=i<34 ? 701+i : 160+i-34, size=0;
@@ -216,7 +258,12 @@ static void check_steel(void) {
 		int silver=0, highlight=0;
 		for(int y=0;y<s->h;y++) for(int x=0;x<s->w;x++) {
 			byte index=((byte*)s->pixels)[y*s->pitch+x];
-			assert(!!index==!!mask[y*s->w+x]);
+			// Independent lower contour by column, from the guard tip
+			// through the last column before the gold fittings.
+			static const byte edge[] = {1,3,4,5,5,6,6,7,7,8,8,8,8,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10};
+			bool below = rid==704 && x<COUNT(edge) && y>edge[x];
+			assert(!!index==(!below && mask[y*s->w+x]));
+			if (rid==704 && x<COUNT(edge) && y==edge[x]) assert(index);
 			if(!index) continue;
 			SDL_Color c=s->format->palette->colors[index];
 			assert(c.r || c.g || c.b);
@@ -226,7 +273,7 @@ static void check_steel(void) {
 		assert(silver && highlight);
 		SDL_FreeSurface(s); free(raw);
 	}
-	puts("PASS 36 Sands swords, original masks, reflective steel and no opaque black");
+	puts("PASS 36 Sands swords, clean guard edge, reflective steel and no opaque black");
 }
 
 // Compare lit pixels with the same unlit pose, testing opaque body pixels
@@ -444,7 +491,7 @@ static void scenery(int id) {
 
 void __wrap_check_quick_op(void) {
 	setbuf(stdout,NULL);
-	if (uses_sands_time()) { check_steel(); isolation(); }
+	if (uses_sands_time()) { check_sands_poses(); check_steel(); isolation(); }
 	for (face=0;face<=1;++face) {
 		dynamic_character_shadows = enable_flash = face;
 		for (int id=1; id<=4; id+=3) {

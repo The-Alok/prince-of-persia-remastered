@@ -646,6 +646,7 @@ void sands_draw_palace_wall_accent(int x,int y,int w,int h);
 bool sands_draw_palace_backdrop(const rect_type* rect);
 bool sands_draw_palace_flame(SDL_Surface* image, int rid, int x, int y);
 bool sands_draw_palace_floor(SDL_Surface* image, int rid, int x, int y, int blit);
+void sands_clip_reflection(SDL_Surface* image, int x, int y, int tilepos);
 void sands_begin_dungeon_pass(void);
 void sands_end_dungeon_pass(void);
 bool sands_dungeon_backdrop_ready(void);

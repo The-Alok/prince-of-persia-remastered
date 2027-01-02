@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 [[ "$(uname -s)" == Darwin ]] || { echo "Run this on macOS." >&2; exit 1; }
 [[ "$(uname -m)" == arm64 ]] || { echo "Build on Apple Silicon (arm64)." >&2; exit 1; }
-for tool in make clang pkg-config brew dylibbundler hdiutil codesign strings; do
+for tool in go make clang pkg-config brew dylibbundler hdiutil codesign strings; do
     command -v "$tool" >/dev/null || { echo "Missing $tool. Install Xcode Command Line Tools and Homebrew dependencies first." >&2; exit 1; }
 done
 pkg-config --exists sdl2 SDL2_image || { echo "Install SDL2 and SDL2_image with Homebrew." >&2; exit 1; }
@@ -35,6 +35,8 @@ mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources" "$GAME/runtime" "$GAME/data" "$
 mkdir -p "$GAME/doc/images"
 cp doc/images/packs.gif doc/images/{gameplay-level1-mac,gameplay-mac,dos-dungeon,dos-palace,crimson-dungeon,crimson-palace,emerald-dungeon,emerald-palace,midnight-dungeon,midnight-palace,sands-dungeon,sands-palace,sands-hall,graphics-manager,welcome,launcher-type}.png doc/images/launcher-type.LICENSE "$GAME/doc/images/"
 cp prince "$GAME/prince"
+python3 tools/release/build_updater.py darwin "$GAME"
+echo "$VERSION" > "$GAME/runtime/version.txt"
 cp runtime/prince-engine "$GAME/runtime/prince-engine"
 cp SDLPoP.ini "$GAME/SDLPoP.ini"
 cp README.md README.upstream.md COPYING "$GAME/"
@@ -75,6 +77,14 @@ set -e
 SRC="$(cd "$(dirname "$0")/../Resources/game" && pwd)"
 DST="$HOME/Library/Application Support/PrinceRemastered"
 mkdir -p "$DST"
+# A launcher update lives in Application Support. Never copy the older
+# app payload back over it. A newer manually installed app still wins.
+if [[ -x "$DST/prince" && -x "$DST/runtime/prince-engine" && -f "$DST/runtime/version.txt" ]] &&
+    awk -F. 'NR==1{a=$1*1000000000000+$2*1000000+$3} NR==2{exit !(a>$1*1000000000000+$2*1000000+$3)}' \
+        "$DST/runtime/version.txt" "$SRC/runtime/version.txt"; then
+    cd "$DST"
+    exec ./prince
+fi
 rsync -a --ignore-existing "$SRC/" "$DST/"
 rsync -a "$SRC/prince" "$DST/prince"
 rsync -a "$SRC/runtime/" "$DST/runtime/"

@@ -37,10 +37,16 @@ static int launch_pad_event(Launcher *a, SDL_Event *e) {
         case SDL_CONTROLLER_BUTTON_DPAD_DOWN: key=SDLK_DOWN;break;
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT: key=SDLK_LEFT;break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: key=SDLK_RIGHT;break;
-        case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: key=SDLK_TAB;break;
+        case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+            if(a->page && !a->transfer && !a->updates.busy){
+                page(a,a->page==PLAY_PAGE?UPDATE_PAGE:a->page==UPDATE_PAGE?PACK_PAGE:PLAY_PAGE);
+                return 1;
+            }
+            key=SDLK_TAB;break;
+        case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: key=SDLK_TAB;break;
         case SDL_CONTROLLER_BUTTON_X: key=a->page==PLAY_PAGE?SDLK_c:SDLK_DELETE;break;
         case SDL_CONTROLLER_BUTTON_Y:
-            if(a->page && !a->transfer) manager_click(a,skip_box.x,skip_box.y);
+            if(a->page && a->page!=UPDATE_PAGE && !a->transfer) manager_click(a,skip_box.x,skip_box.y);
             return 1;
         case SDL_CONTROLLER_BUTTON_START:
             if(a->page==PACK_PAGE && !a->ready && !a->transfer) page(a,0);

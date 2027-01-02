@@ -753,7 +753,7 @@ extern byte use_correct_aspect_ratio INIT(= 0);
 extern byte use_integer_scaling INIT(= 0);
 extern byte scaling_type INIT(= 0);
 #ifdef USE_LIGHTING
-extern byte dynamic_character_shadows INIT(= 0);
+extern byte dynamic_character_shadows INIT(= 1);
 extern byte warm_torchlight INIT(= 1);
 extern byte ambient_lighting INIT(= 0);
 extern byte dust_and_embers INIT(= 1);

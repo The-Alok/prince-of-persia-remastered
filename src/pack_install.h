@@ -9,13 +9,14 @@ typedef struct {
 } PackDownload;
 typedef struct {
     const PackDownload *download;
-    const char *base, *output;
+    const char *base, *output, *previous_sha;
     char *local;
     char url[1024];
     SDL_atomic_t cancel, percent, done;
     int success;
     char message[128];
 } PackInstall;
+const PackDownload *pack_catalog_entry(const char *id);
 void pack_source(PackInstall *job, const char *directory, const char *id);
 int pack_install_worker(void *context);
 int pack_move_aside(const char *from, const char *to);

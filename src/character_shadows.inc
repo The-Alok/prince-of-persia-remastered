@@ -68,7 +68,7 @@ static int shadow_lights(int cx, int cy, int row, const byte *tiles, shadow_ligh
 		}
 		if (blocked) continue;
 		int skew = dx * 64 / (cy - flame.y);
-		int opacity = 38 * (168 - distance) * (168 + distance) / (168 * 168);
+		int opacity = 46 * (168 - distance) * (168 + distance) / (168 * 168);
 		shadow_light light = {flame, MAX(-44, MIN(44, skew)), opacity};
 		if (count < 2) lights[count++] = light;
 		else {
@@ -217,7 +217,7 @@ static void draw_ground_contact(int index, const char_type *actor) {
 	int radius = MIN(42, 17 + span / 2);
 	int rx = radius - (radius - 13) * rise / 72;
 	int ry = 7 - rise / 24;
-	int strength = 46 * (72 - rise) / 72;
+	int strength = 56 * (72 - rise) / 72;
 	// The top plane recedes two physical columns per pixel of depth.
 	// Test each sample against its supporting tile, including linked edges.
 	int front = (row + 1) * 126 + (uses_mac_native_full() ? MAC_ACTOR_FLOOR_DY : 0);

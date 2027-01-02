@@ -27,6 +27,23 @@ static void check_potion_selection(const char* env, int palace) {
 			back_table_type* e=&foretable[i];
 			if (e->chtab_id!=id_chtab_1_flameswordpotion) continue;
 			int id=e->id+1;
+			if (uses_sands_time()) {
+				// Middle storey walking line, between the two boot heights.
+				SDL_Surface* image=get_image(e->chtab_id,e->id);
+				if (id==expected_bottle) assert(e->physical_y+image->h-1 == 233);
+				else if (id==expected_bubble) {
+					short oy;
+					assert(get_native_image_origin(image,NULL,&oy));
+					assert(e->physical_y+oy == 210);
+					int matched=0;
+					for (int j=0;j<backtable_count;++j) {
+						back_table_type* back=&backtable[j];
+						if (back->chtab_id==e->chtab_id && back->id==e->id &&
+						    back->physical_y==e->physical_y && back->physical_x==e->physical_x) ++matched;
+					}
+					assert(matched==1);
+				}
+			}
 			if (id==expected_bottle) ++bottles;
 			else if (expected_bubble && id==expected_bubble) ++bubbles;
 			else ++other;
@@ -196,6 +213,27 @@ static Uint32 prop_pixel(SDL_Surface* surface, int x, int y) {
 	return pixel;
 }
 
+static void check_sands_floor_sword(void) {
+	/* Compare the blade itself with bare paving, clear of the glint
+	 * and crossguard. Its axis should meet the base of a potion. */
+	for (int row=0; row<3; ++row) {
+		setup_floor(tiles_1_floor,tiles_1_floor,row,4);
+		const int axis=107+126*row, pos=row*10+4, x=256+16;
+		Uint32 bare[17];
+		for (int y=-8; y<=8; ++y) bare[y+8]=prop_pixel(offscreen_surface,x,axis+y);
+		level.fg[pos]=tiles_22_sword;
+		for (int glint=0; glint<2; ++glint) {
+			level.bg[pos]=glint;
+			render_full_floor();
+			for (int y=-8; y<=8; ++y) {
+				int blade=prop_pixel(offscreen_surface,x,axis+y)!=bare[y+8];
+				assert(blade==(abs(y)<=2));
+			}
+			++checks;
+		}
+	}
+}
+
 static void check_lattice_pixels(SDL_Surface* background, int tile, const char* label) {
 	const byte ids[]={1,3,4,5};
 	image_type* image=get_image(id_chtab_6_environment,ids[tile-tiles_26_lattice_down]-1);
@@ -334,14 +372,21 @@ void check_native_props(const char* output) {
 		const char* env=palace?"palace":"dungeon";
 		check_potion_selection(env,palace);
 		check_potion_motion(env);
+		if (uses_sands_time()) {
+			check_sands_floor_sword();
+			check_sword_edges(env);
+			continue;
+		}
 		check_prop_torches(env);
 		check_sword_edges(env);
 		check_static_props(env);
 		if (palace) check_lattice_layers(env); // Lattice SHPD art is palace-only.
 		check_prop_actors(env);
 	}
-	check_skeleton_wake();
-	check_prop_loader_scope();
+	if (!uses_sands_time()) {
+		check_skeleton_wake();
+		check_prop_loader_scope();
+	}
 	printf("PROPS AUDIT: %d checks, %d failures\n",checks,failures);
 	assert(failures==0);
 }

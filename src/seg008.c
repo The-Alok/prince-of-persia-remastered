@@ -404,6 +404,7 @@ int mac_add_mid_anchor_exact(short chtab_id, int id,
 	item->peel = peel;
 	item->render_dx = item->render_dy = 0;
 	item->shadow_row = 0;
+	item->mirror_cell = 0;
 	item->clip.left = obj_clip_left;
 	item->clip.right = obj_clip_right;
 	item->clip.top = obj_clip_top;
@@ -565,13 +566,27 @@ static void mac_draw_left_other_overhang(void) {
 			}
 			mac_add_back_exact(id_chtab_7_environmentwall, 1, 0, MAC_FLOOR_TOP_ANCHOR + pc->right_y, blitters_10h_transp);
 			break;
-		default:
-			if (pc->right_id) mac_add_back_exact(id_chtab_6_environment, pc->right_id, 0, MAC_FLOOR_TOP_ANCHOR + pc->right_y, blitters_10h_transp);
+		default: {
+			/* On a left-facing descent the Prince lands on the pillar's
+			 * floor. Its receding side (293) is already in BACK. Repeating
+			 * it in the next cell's airborne overlay hides the entire body
+			 * for 136, 91 and the two release poses. Keep the front (295),
+			 * the ledge and the landing cell's spikes in their usual passes. */
+			bool descending = mac_back_to_mid && tile_left == tiles_3_pillar &&
+				!mac_is_palace() && uses_sands_time() && Kid.room == drawn_room &&
+				Kid.direction == dir_FF_left && Kid.action == actions_3_in_midair &&
+				Kid.curr_row == drawn_row && Kid.curr_col == drawn_col - 1 &&
+				(Kid.frame == frame_136_climbing_2 || Kid.frame == frame_91_hanging_5 ||
+				 Kid.frame == frame_81_hangdrop_1 || Kid.frame == frame_82_hangdrop_2);
+			if (pc->right_id && !descending)
+				mac_add_back_exact(id_chtab_6_environment, pc->right_id, 0,
+				                   MAC_FLOOR_TOP_ANCHOR + pc->right_y, blitters_10h_transp);
 			if (mac_is_palace() && pc->stripe_id) mac_add_back_exact(id_chtab_6_environment, pc->stripe_id, 0, MAC_FLOOR_TOP_ANCHOR - 0x1B, blitters_10h_transp);
 			if (tile_left == tiles_19_torch || tile_left == tiles_30_torch_with_debris) {
 				mac_add_back_exact(id_chtab_6_environment, 0x92, 0, MAC_FLOOR_BOTTOM_ANCHOR - 0x1C, blitters_10h_transp);
 			}
 			break;
+		}
 	}
 }
 
@@ -749,6 +764,13 @@ static void mac_draw_current_floor_top(void) {
 	mac_add_back_exact(id_chtab_6_environment, id, 0, y + tile_table[curr_tile].base_y, blitters_10h_transp);
 }
 
+/* Both Sands bottles end at physical row 113 in the first storey.
+ * The walking line is 107, between the two soles. Move the whole
+ * pickup by three logical rows, including both passes of its bubbles. */
+static int mac_potion_anchor(void) {
+	return MAC_FLOOR_TOP_ANCHOR - (uses_sands_time() ? 3 : 0);
+}
+
 static int mac_potion_bubble_id(byte bg) {
 	static const byte base_ids[8] = {0,0x10,0x11,0x12,0x13,0x14,0x15,0};
 	/* Original Mac CODE 4:$42F8: empty/life have no bubbles, feather/invert
@@ -774,7 +796,7 @@ static void mac_draw_current_animated(void) {
 				MAC_FLOOR_TOP_ANCHOR - 2, blitters_10h_transp);
 		} break;
 		case tiles_10_potion:
-			mac_add_back_exact(id_chtab_1_flameswordpotion, mac_potion_bubble_id(curr_modifier), 25, MAC_FLOOR_TOP_ANCHOR - 14, blitters_10h_transp);
+			mac_add_back_exact(id_chtab_1_flameswordpotion, mac_potion_bubble_id(curr_modifier), 25, mac_potion_anchor() - 14, blitters_10h_transp);
 			break;
 		case tiles_18_chomper: {
 			static const byte vf[7] = {3,2,0,1,4,3,3};
@@ -808,8 +830,8 @@ static void mac_draw_current_foreground(void) {
 		case tiles_10_potion: {
 			/* CODE 4:$41BC selects the tall Mac bottle only for life. */
 			int id = pc->fore_id + 2 * mac_is_palace() + ((curr_modifier >> 3) == 2);
-			mac_add_fore_exact(id_chtab_1_flameswordpotion, id, pc->fore_x * 8 + 6, MAC_FLOOR_TOP_ANCHOR + pc->fore_y, blitters_10h_transp);
-			mac_add_fore_exact(id_chtab_1_flameswordpotion, mac_potion_bubble_id(curr_modifier), 25, MAC_FLOOR_TOP_ANCHOR - 14, blitters_10h_transp);
+			mac_add_fore_exact(id_chtab_1_flameswordpotion, id, pc->fore_x * 8 + 6, mac_potion_anchor() + pc->fore_y, blitters_10h_transp);
+			mac_add_fore_exact(id_chtab_1_flameswordpotion, mac_potion_bubble_id(curr_modifier), 25, mac_potion_anchor() - 14, blitters_10h_transp);
 		} break;
 		case tiles_18_chomper: {
 			static const byte vf[7] = {3,2,0,1,4,3,3};
@@ -1961,6 +1983,8 @@ static int add_midtable_offset(short chtab_id, int id, sbyte xh, sbyte xl, int y
 	midtable_item->render_dx = source ? source->render_dx : 0;
 	midtable_item->render_dy = source ? source->render_dy : 0;
 	midtable_item->shadow_row = 0;
+	midtable_item->mirror_cell = source && source->obj_type == 4 && source->tilepos < 30 &&
+	                            sands_is_palace_scene() ? source->tilepos + 1 : 0;
 #ifdef USE_LIGHTING
 	if (source && dynamic_character_shadows && (blit & 0x7F) == blitters_10h_transp) {
 		const char_type *actor = shadow_actor(source);
@@ -1969,6 +1993,10 @@ static int add_midtable_offset(short chtab_id, int id, sbyte xh, sbyte xl, int y
 #endif
 	midtable_item->peel = peel;
 	midtable_item->clip.left = obj_clip_left;
+	if (midtable_item->mirror_cell) {
+		/* Replace the old rectangular inset with the full pane's left edge. */
+		midtable_item->clip.left = (source->tilepos % 10) * 32 + 5;
+	}
 	midtable_item->clip.right = obj_clip_right;
 	midtable_item->clip.top = obj_clip_top;
 	midtable_item->clip.bottom = obj_clip_bottom;
@@ -2280,6 +2308,87 @@ static void mac_draw_climb_mask_edge(const midtable_type* item, image_type* mask
 	}
 }
 
+/* Left-facing Sands KID549/550. The forearm folds out of sight at the
+ * lip. Match Classic's elbow contact while retaining the Sands armband.
+ * All coordinates below are physical pixels on the private body copy. */
+static void sands_fold_climbing_arm(image_type *image, int frame, int ox, int oy) {
+	static const struct {
+		int ox, oy, width, height;
+		SDL_Rect arm;
+		Uint32 bare_crc, carried_crc;
+		byte sample[12][2];
+		const char *rows[12];
+	} poses[] = {
+		{
+			-5, 90, 46, 92, {0, 19, 23, 17}, 0xa70949adu, 0xd968cdd0u,
+			{{14,26},{16,26},{13,26},{16,27},{17,27},{17,28},{18,28},{19,29},{20,28},{17,23},{19,24},{20,26}},
+			{
+				"                  74321",
+				"                7AA5321",
+				"              7322AB643",
+				"             421123AB75",
+				"           532112346BC8",
+				"          32112345679C9",
+				"         32123455789 CC",
+				"        5323456789   B9",
+				"       74356789      96",
+				"        86789        86",
+				"         99"
+			}
+		}, {
+			-4, 80, 54, 82, {14, 18, 13, 28}, 0xee6fdbf4u, 0xe9c8bf2bu,
+			{{20,18},{22,26},{23,26},{24,26},{25,27},{25,26},{25,28},{26,29},{27,27},{21,22},{23,23},{25,22}},
+			{
+				"   5211123478",
+				"   7321123577",
+				"   8AA2235866",
+				"   AABBBC9765",
+				"   632BC98765",
+				"  63224798765",
+				" 632235898765",
+				"5421347898766",
+				"5435578988777",
+				" 778999998888",
+				"        99999",
+				"          999"
+			}
+		}
+	};
+	const int i = frame - frame_138_climbing_4;
+	if ((unsigned)i >= COUNT(poses)) return;
+	const SDL_Rect box = poses[i].arm;
+	/* KIDSHEATH550 extends one column to the right. */
+	if (ox != poses[i].ox || oy != poses[i].oy || image->h != poses[i].height ||
+	    (image->w != poses[i].width && !(i == 1 && image->w == 55)) ||
+	    image->format->BitsPerPixel != 8 || SDL_LockSurface(image) != 0) return;
+
+	/* The two sets have separate palettes. Check only the original arm
+	 * indices so a custom arm from the sprite editor stays intact. */
+	byte *pixels = image->pixels;
+	Uint32 crc = 0;
+	for (int y = box.y; y < box.y + box.h; ++y)
+		crc = SDL_crc32(crc, pixels + y*image->pitch + box.x, box.w);
+	if (crc == poses[i].bare_crc || crc == poses[i].carried_crc) {
+		/* Sample highlights through shadow (1..9) and the band (A..C). */
+		byte colors[12];
+		for (int k = 0; k < COUNT(colors); ++k) {
+			const byte *pt = poses[i].sample[k];
+			colors[k] = pixels[pt[1]*image->pitch + pt[0]];
+		}
+		for (int y = 0; y < box.h; ++y) {
+			byte *row = pixels + (box.y+y)*image->pitch + box.x;
+			const char *line = y < COUNT(poses[i].rows) ? poses[i].rows[y] : NULL;
+			memset(row, 0, box.w);
+			if (!line) continue;
+			for (int x = 0; x < box.w && line[x]; ++x) {
+				char c = line[x];
+				if (c != ' ') row[x] = colors[c >= 'A' ? c - 'A' + 9 : c - '1'];
+			}
+		}
+	}
+	SDL_UnlockSurface(image);
+}
+
 /* KID550 (climb 139) reaches down past the front of a right-facing
  * ledge. Pivot only the dangling forearm onto the top, between the
  * planted palms of 138 and 140. Work on hflip's private indexed copy.
@@ -2364,6 +2473,50 @@ static void mac_clip_special_ledge(image_type* body, int x, int y) {
 	SDL_UnlockSurface(body);
 }
 
+/* The Sands carried sword is baked into each alternate KIDSHEATH
+ * sprite. Restore the passing wrist from KID before mirroring, only
+ * where steel/bronze actually replaces it. Coordinates are physical,
+ * relative to the common SHPD anchor, independent of sprite trimming. */
+static void sands_cover_hilt(SDL_Surface *carried, SDL_Surface *body, int rid) {
+	static const struct { short id, left, top, right, bottom; } arms[] = {
+		/* Standing, stride and turn. Keep the exposed crossguard. */
+		{401,16,-46,21,-37}, {401,14,-37,20,-30},
+		{415,13,-46,19,-36}, {415,14,-36,18,-30},
+		{406,37,-41,42,-35}, {406,34,-35,41,-29},
+		{408,36,-37,44,-31}, {409,34,-38,40,-33},
+		{413,24,-38,32,-33}, {417,14,-48,21,-42},
+		{438,24,-46,29,-39}, {445,11,-41,17,-34},
+		{447,26,-43,34,-36}, {465,27,-43,34,-37},
+		{481,7,-42,10,-36}, {536,19,-40,23,-35},
+		/* The free arm crosses the scabbard while drinking. */
+		{599,28,-50,34,-40}, {599,26,-40,32,-34},
+		{600,16,-42,22,-33}, {601,17,-43,23,-34},
+		{602,16,-43,24,-34}, {603,13,-41,21,-33},
+		{604,15,-36,23,-30}, {605,18,-36,23,-31},
+		{607,20,-35,25,-30}, {608,24,-46,29,-38}, {608,22,-38,28,-31}
+	};
+	short bx, by, sx, sy;
+	if (!body || body->format->BytesPerPixel != 1 || carried->format->BytesPerPixel != 1 ||
+	    !get_native_image_origin(body,&bx,&by) || !get_native_image_origin(carried,&sx,&sy)) return;
+	for (int i=0; i<COUNT(arms); ++i) {
+		if (arms[i].id != rid) continue;
+		for (int y=arms[i].top; y<arms[i].bottom; ++y) {
+			if (y+by<0 || y+by>=body->h || y+sy<0 || y+sy>=carried->h) continue;
+			const byte *src=(byte*)body->pixels+(y+by)*body->pitch;
+			byte *dst=(byte*)carried->pixels+(y+sy)*carried->pitch;
+			for (int x=arms[i].left; x<arms[i].right; ++x) {
+				if (x+bx<0 || x+bx>=body->w || x+sx<0 || x+sx>=carried->w) continue;
+				if (dst[x+sx]<244 || !src[x+bx]) continue;
+				SDL_Color c=body->format->palette->colors[src[x+bx]];
+				byte index=SDL_MapRGB(carried->format,c.r,c.g,c.b);
+				if (index) dst[x+sx]=index;
+			}
+		}
+	}
+}
+
+#include "sands_gilded_ash.inc"
+
 // seg008:140C
 void draw_mid(int index) {
 	image_type*mask;
@@ -2404,10 +2557,11 @@ void draw_mid(int index) {
 	 * carried blade or authored stowing arm/blade. Their bounds participate in the
 	 * existing peel/clip/flip path, so no accessory trails or extra draw layer. */
 	image_type* sheathed_image = NULL;
-	if (native_actor && chtab_id == id_chtab_2_kid && sands_time_show_sheathed_sword()) {
+	if (blit != blitters_sands_shadow && native_actor && chtab_id == id_chtab_2_kid && sands_time_show_sheathed_sword()) {
 		sheathed_image = load_image_from_pak("KIDSHEATH", 401 + image_id);
+		if (sheathed_image) sands_cover_hilt(sheathed_image, image, 401 + image_id);
 		if (sheathed_image) image = mask = sheathed_image;
-	} else if(native_actor && chtab_id==id_chtab_2_kid && Kid.sword==sword_0_sheathed &&
+	} else if(blit != blitters_sands_shadow && native_actor && chtab_id==id_chtab_2_kid && Kid.sword==sword_0_sheathed &&
 	          sands_time_has_stow_pose(Kid.frame)) {
 		sheathed_image=load_image_from_pak("KIDSTOW",401+image_id);
 		if(sheathed_image) image=mask=sheathed_image;
@@ -2479,7 +2633,7 @@ void draw_mid(int index) {
 		 * anchor would jump by the sprite width when the Prince turns around. */
 		int ox = native_ox;
 		if (blit_flip) ox = image->w - 1 - native_ox;
-		const int physical_x = actor_anchor_x * 2 - ox + midtable_entry->render_dx;
+		int physical_x = actor_anchor_x * 2 - ox + midtable_entry->render_dx;
 		int physical_y = actor_anchor_y * 2 - native_oy + midtable_entry->render_dy;
 		/* v11.15: The supplied KID553 Mac reference places this pose about
 		 * six native pixels above the current DOS-derived body anchor.
@@ -2503,6 +2657,37 @@ void draw_mid(int index) {
 			mac_clip_special_ledge(image, physical_x, physical_y);
 		}
 
+		const bool fold_arm = !blit_flip && chtab_id == id_chtab_2_kid && Kid.direction == dir_FF_left &&
+		                      (Kid.frame == frame_138_climbing_4 || Kid.frame == frame_139_climbing_5) &&
+		                      401 + image_id == Kid.frame + 411 && !is_cutscene && uses_sands_time();
+		if (fold_arm || midtable_entry->mirror_cell) {
+			/* Flips and the carried sword are already private copies. */
+			if (!need_free_image && !sheathed_image) {
+				image_type* copy = SDL_ConvertSurface(image, image->format, 0);
+				if (copy) {
+					copy->userdata = image->userdata;
+					image = copy;
+					need_free_image = 1;
+				}
+			}
+			if (need_free_image || sheathed_image) {
+				if (fold_arm) sands_fold_climbing_arm(image, Kid.frame, ox, native_oy);
+				if (midtable_entry->mirror_cell)
+					sands_clip_reflection(image, physical_x, physical_y, midtable_entry->mirror_cell - 1);
+			}
+		}
+		/* Extend the saved area for the wisps only after resolving the
+		 * body's original SHPD anchor and clip. Keep the weapon separate. */
+		if (blit == blitters_sands_shadow) {
+			int rid = (chtab_id == id_chtab_5_guard ? 751 : 401) + image_id;
+			image_type *ash = sands_gilded_ash(image, rid, blit_flip != 0, &physical_x, &physical_y);
+			if (ash) {
+				if (need_free_image) SDL_FreeSurface(image);
+				image = ash;
+				need_free_image = 1;
+			}
+			blit = blitters_10h_transp;
+		}
 		if (midtable_entry->peel) {
 			const int left = physical_x >= 0 ? physical_x / 2 : -((-physical_x + 1) / 2);
 			const int top = physical_y >= 0 ? physical_y / 2 : -((-physical_y + 1) / 2);
@@ -3056,6 +3241,12 @@ static void mac_draw_floor_overlay_exact(void) {
 		return;
 	}
 
+	/* A long pose also touches the landing row. Never stamp a second
+	 * wedge into the pillar foot there. Its stone differs from a plain
+	 * floor, and an incremental redraw would leave the wedge behind. */
+	if (uses_sands_time() && curr_tile == tiles_3_pillar && Kid.room == drawn_room &&
+	    drawn_row != Kid.curr_row - (Kid.frame < frame_141_climbing_7)) return;
+
 	/* v11.14: Macintosh has eight native, frame-specific climb occluders in
 	 * VDUNGEON/VPALACE resources 220..227 (chtab IDs 0x14..0x1B), one for
 	 * each frame 137..144.  The legacy floor_left_overlay[] table points to
@@ -3239,15 +3430,14 @@ void draw_objtable_item(int index) {
 			if (united_with_shadow == 2) {
 				play_sound(sound_41_end_level_music); // united with shadow
 			}
-			/* Mac CODE 4:$5540 uses a single MID entry with a shadow flag,
-			 * including the alternating union frames. Keep the offset XOR
-			 * pair for other packs and for non-native replacement sprites. */
-			if (uses_mac_native_full() && !uses_sands_time() &&
+			/* One body draw, including alternating union frames. Macintosh
+			 * Classic keeps CODE 4:$5540. Other packs retain legacy XOR. */
+			if (uses_mac_native_full() &&
 			    get_native_image_origin(get_image(obj_chtab, obj_id), NULL, NULL)) {
-				add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_mac_shadow, 1, &objtable[index]);
+				int effect = uses_sands_time() ? blitters_sands_shadow : blitters_mac_shadow;
+				add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, effect, 1, &objtable[index]);
 				break;
 			}
-			/* Both halves of the Sands silhouette share the body's floor offset. */
 			const objtable_type* source = uses_mac_native_full() ? &objtable[index] : NULL;
 			add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl, obj_y, blitters_2_or, 1, source);
 			add_midtable_offset(obj_chtab, obj_id + 1, obj_xh, obj_xl + 1, obj_y, blitters_3_xor, 1, source);
@@ -3369,7 +3559,70 @@ static int actor_floor_dy(void) {
 	    (frame >= frame_135_climbing_1 && frame <= frame_144_climbing_10) ||
 	    ((frame == frame_177_spiked || frame == frame_178_chomped) && Char.charid != charid_4_skeleton) ||
 	    (frame >= frame_217_exit_stairs_1 && frame <= frame_228_exit_stairs_12)) return 0;
+	/* Sands' standing soles straddle rows 102 and 105 on the 94..119
+	 * paving. Center the pair in physical pixels. The same translation
+	 * follows the trajectory, reflection, weapon and impact sprites.
+	 * The grip and the registered climb masks above stay on the lip. */
+	if (uses_sands_time() && (Char.charid == charid_0_kid || Char.charid == charid_1_shadow))
+		return MAC_ACTOR_FLOOR_DY + 3;
 	return MAC_ACTOR_FLOOR_DY;
+}
+
+/* The right edge recedes two physical columns per scanline. The nearer
+ * boot is lower, so mirroring the left-edge offset would put it in air.
+ * Measure only the boot band on the original KID surface. During a safe
+ * step the leading foot crosses the slope before dx_weight changes tiles. */
+static void sands_right_footing(objtable_type *body) {
+	const int frame = Char.frame;
+	const bool turning = frame >= frame_45_turn && frame <= frame_52_turn;
+	const bool starting = (frame >= frame_1_start_run && frame <= frame_3_start_run) ||
+	                      (frame >= frame_16_standing_jump_1 && frame <= frame_18_standing_jump_3) ||
+	                      (frame >= frame_67_start_jump_up_1 && frame <= frame_69_start_jump_up_3);
+	const bool planted = frame == frame_15_stand ||
+	                     (frame >= frame_107_fall_land_1 && frame <= frame_132_stepping_12);
+	if (!turning && (Char.direction != dir_0_right || (!starting && !planted))) return;
+
+	/* Follow the planted foot through the direction flip. The far foot
+	 * swings clear on the turn and should not pull the torso sideways. */
+	if (turning || starting) {
+		int weight = dx_weight() - SCREENSPACE_X;
+		int col = weight / TILE_SIZEX;
+		if (weight < 0 || col > 10 || kid_contact_tile(col) != tiles_0_empty ||
+		    !tile_is_floor(kid_contact_tile(col-1))) return;
+		int support = MAX(0, 20 - 3 * abs(weight % TILE_SIZEX - TILE_MIDX));
+		if (turning) {
+			int phase = Char.direction == dir_0_right ? frame - frame_45_turn : frame_52_turn - frame;
+			body->render_dx = -support * phase / 7;
+		} else {
+			int end = frame <= frame_3_start_run ? frame_4_start_run :
+			          frame <= frame_18_standing_jump_3 ? frame_19_standing_jump_4 : frame_70_jumphang;
+			body->render_dx = -support * (end - frame) / 4;
+		}
+		return;
+	}
+
+	int col = (Char.x - SCREENSPACE_X) / TILE_SIZEX;
+	if (col < 0 || col > 10 || kid_contact_tile(col) != tiles_0_empty ||
+	    !tile_is_floor(kid_contact_tile(col-1))) return;
+	SDL_Surface *image = get_image(body->chtab_id, body->id);
+	short ox, oy;
+	if (!image || image->format->BytesPerPixel != 1 ||
+	    !get_native_image_origin(image, &ox, &oy)) return;
+	/* Right-facing SHPD texel x is at anchor + ox - x. The top
+	 * recedes 2:1 from the front. Leave two columns inside the bevel. */
+	int anchor = 2 * calc_screen_x_coord(body->xh * 8 + body->xl);
+	int top = 2 * body->y + body->render_dy - oy;
+	int front = 126 * (Char.curr_row + 1) + MAC_ACTOR_FLOOR_DY;
+	if (SDL_MUSTLOCK(image) && SDL_LockSurface(image)) return;
+	for (int y = MAX(0, front - 18 - top); y < image->h; ++y) {
+		const byte *row = (byte*)image->pixels + image->pitch * y;
+		int edge = col * 64 + 2 * (front - top - y - 1);
+		for (int x = 0; x < image->w; ++x) if (row[x]) {
+			body->render_dx = MIN(body->render_dx, edge - 3 - (anchor + ox - x));
+			break;
+		}
+	}
+	if (SDL_MUSTLOCK(image)) SDL_UnlockSurface(image);
 }
 
 static void register_kid_contacts(objtable_type* body) {
@@ -3443,6 +3696,35 @@ static void register_kid_contacts(objtable_type* body) {
 	/* The visible right wall is its vertical foreground face. Its
 	 * existing clip already hides the Prince at full contact. */
 	if (right == tiles_20_wall) return;
+
+	/* The left-facing toe is three rows higher than the rear sole.
+	 * On a two-to-one slope it needs ten columns of support at the
+	 * final standing position. Ease into the correction over five
+	 * X280 steps so a careful approach still advances every frame. */
+	if (uses_sands_time() && left == tiles_0_empty && tile_is_floor(right)) {
+		int support = MAX(0, 10 - 2 * distance);
+		/* The turn sequence flips direction on its first frame. Ease
+		 * the planted foot out of the left stance or into it on stop.
+		 * Release the correction before jumping to a fixed grip. */
+		if (frame >= frame_45_turn && frame <= frame_52_turn) {
+			int phase = forward > 0 ? frame_52_turn - frame : frame - frame_45_turn;
+			body->render_dx = support * phase / 7;
+			return;
+		}
+		if (forward < 0) {
+			if (frame == frame_15_stand || frame >= frame_107_fall_land_1) {
+				body->render_dx = support;
+				return;
+			}
+			if (frame <= frame_3_start_run)
+				body->render_dx = support * (4 - frame) / 4;
+			else if (frame >= frame_16_standing_jump_1 && frame <= frame_18_standing_jump_3)
+				body->render_dx = support * (19 - frame) / 4;
+			else if (frame >= frame_67_start_jump_up_1 && frame <= frame_69_start_jump_up_3)
+				body->render_dx = support * (70 - frame) / 4;
+			if (body->render_dx) return;
+		}
+	}
 
 	/* Only horizontal boot placement depends on distance to the edge. */
 	if (distance > 3) return;
@@ -3533,6 +3815,10 @@ void add_objtable(byte obj_type) {
 		if (Char.frame == frame_124_stepping_4 && Char.charid == charid_0_kid &&
 		    obj_chtab == id_chtab_2_kid && !is_cutscene && uses_sands_time())
 			entry_addr->render_dy += 2;
+		if (Char.charid == charid_0_kid && obj_chtab == id_chtab_2_kid && !is_cutscene &&
+		    Char.room && Char.room <= ROOMCOUNT && Char.curr_row >= 0 && Char.curr_row < 3 &&
+		    obj_y == y_land[Char.curr_row + 1] && uses_sands_time())
+			sands_right_footing(entry_addr);
 	}
 	mark_obj_tile_redraw(index);
 }

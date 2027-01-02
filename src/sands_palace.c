@@ -309,34 +309,77 @@ bool sands_draw_palace_flame(SDL_Surface* image,int rid,int x,int y) {
 	return true;
 }
 
-// VPALACE 275 holds the pane and far jamb. 277 starts four physical
-// columns later, above the reflected actor. Both share SHPD top Y.
-static Uint32 palace_mirror_pixel(int x, int y, bool front, Uint32 base) {
-	int u = x - 4;
-	int bottom = 119 - u/2;
-	if (u < 0 || u > 54) return y < 94 ? 0 : base;
-	if (y > bottom) return front ? 0 : base;
-	// A shallow scalloped crown, with a gilded bevel following the floor.
-	int side = MIN(u,54-u);
-	int top = 3 + MAX(0, 9-side) * MAX(0, 9-side) / 10;
-	if (y < top) return 0;
-	int edge = MIN(side, MIN(y-top,bottom-y));
-	if (edge < 6) {
-		static const Uint32 gold[] = {0x47210b,0x98531d,0xffdf81,0xda8a2e,0x783812,0xffc657};
-		Uint32 color = gold[edge];
-		if (side == edge && edge > 0 && (y%17 == 0 || y%17 == 2)) color = 0xffe393;
-		if (side == edge && edge == 3 && y%17 == 1) color = 0x552c0e;
-		if (edge == 2 && (y/9+x/7)%4 == 1) color = 0xfff4bf;
-		return 0xff000000 | color;
+// Physical coordinates relative to Macintosh VPALACE 275. The FORE
+// piece (277) starts four columns later and shares the same opening.
+// Each pair is the first and last glass pixel in columns 15 through 50.
+// Keep the original rounded corners without importing the ornament.
+static bool mirror_glass(int x, int y) {
+	static const byte span[][2] = {
+		{7,102},{5,104},{4,105},{4,105},{3,105},{3,105},
+		{2,105},{2,105},{2,104},{1,104},{1,103},{1,103},
+		{1,102},{0,102},{0,101},{0,101},{0,100},{0,100},
+		{0, 99},{0, 99},{0, 98},{0, 98},{0, 97},{0, 97},
+		{0, 96},{0, 96},{0, 95},{0, 95},{0, 94},{0, 94},
+		{0, 93},{0, 93},{0, 92},{0, 91},{0, 90},{0, 88}
+	};
+	int i = x - 15;
+	return i >= 0 && i < (int)COUNT(span) && y >= span[i][0] && y <= span[i][1];
+}
+
+static int mirror_sill(int x) {
+	return MIN(118, 123 - (x+1)/2);
+}
+
+// Only the reflected MID sprite is masked. The real Prince may cross
+// the frame, and the narrower FORE art cannot cover a jump above it.
+void sands_clip_reflection(SDL_Surface* image, int x, int y, int tilepos) {
+	if (image->format->BytesPerPixel != 1 || SDL_LockSurface(image)) return;
+	int left = (tilepos%10)*64, top = (tilepos/10)*126;
+	for (int j=0; j<image->h; ++j) {
+		byte* p = (byte*)image->pixels + j*image->pitch;
+		for (int i=0; i<image->w; ++i)
+			if (!mirror_glass(x+i-left, y+j-top)) p[i] = 0;
+	}
+	SDL_UnlockSurface(image);
+}
+
+static Uint32 palace_mirror_pixel(int x, int y, bool front) {
+	if (!mirror_glass(x,y)) {
+		// The near post has a four-pixel return. Keep the polished
+		// bronze bevel continuous across the posts and sloping sill.
+		if (x < 8) return x == 4 ? 0xff412b23u : 0xff523628u;
+		int sill = mirror_sill(x) - y;
+		int outer = MIN(MIN(x-8,58-x),sill);
+		if (outer == 0) return 0xff412b23u;
+		if (outer == 1) return 0xff966948u;
+		if (outer == 2) return x > 50 || sill == 2 ? 0xffad8258u : 0xffd7b57cu;
+		for (int i=1; i<=2; ++i) {
+			if (mirror_glass(x-i,y) || mirror_glass(x+i,y) ||
+			    mirror_glass(x,y-i) || mirror_glass(x,y+i))
+				return i == 1 ? 0xff523628u : 0xffb28b59u;
+		}
+		return 0xff815637u;
 	}
 	if (front) return 0;
-	// Silvered glass, darker at the edges, with two soft bands of sky.
-	int d = 2*y + 3*u;
-	int shine = MAX(0,42-abs(d-133)) + MAX(0,21-abs(d-194)*2);
-	int l = 92 + (100-y)/3 + MIN(13,edge-6)*2 + shine;
-	if (edge == 6) return 0xff382519;
-	if (edge == 7) l -= 25;
-	return 0xff000000u | ((l-22)<<16) | ((l+17)<<8) | (l+34);
+	// The glass meets the ceiling. Shade only edges touching bronze.
+	int edge = 6;
+	for (int i=1; i<=7; ++i) {
+		if (!mirror_glass(x-i,y) || !mirror_glass(x+i,y) ||
+		    !mirror_glass(x,y+i) || (y>=i && !mirror_glass(x,y-i))) break;
+		++edge;
+	}
+	int u = x-4;
+	// Smoky silver backing. A warm bounce near the floor and muted
+	// window streaks leave enough contrast for the moving reflection.
+	int d=2*y+3*u;
+	int shine=MAX(0,32-abs(d-138)) + MAX(0,13-abs(d-184));
+	int shade=MAX(0,13-edge)*4;
+	int light=106+(100-y)/3+shine-shade;
+	int warm=MAX(0,y-61)/3;
+	int grain=(u*13+y*7+u*y)%5-2;
+	light+=grain;
+	int red=light-6+warm, green=light+4+warm/3, blue=light+9-warm/2;
+	return 0xff000000u | (red<<16) | (green<<8) | blue;
 }
 
 bool sands_draw_palace_floor(SDL_Surface* image,int rid,int x,int y,int blit) {
@@ -384,8 +427,13 @@ bool sands_draw_palace_floor(SDL_Surface* image,int rid,int x,int y,int blit) {
 			if (sx<0 || sx>=640 || sy<0 || sy>=384) continue;
 			if (mirror) {
 				int u = xx + (rid == 277 ? 4 : 0);
-				if (yy <= 119 - (u-4)/2 || rid == 277) {
-					p[xx] = palace_mirror_pixel(u, yy, rid == 277, p[xx]);
+				if (u >= 4 && u <= 58 && yy <= mirror_sill(u)) {
+					p[xx] = palace_mirror_pixel(u, yy, rid == 277);
+					continue;
+				}
+				// Preserve the BACK paving below the sill and its lighting.
+				if (yy < 94 || rid == 277) {
+					p[xx] = 0;
 					continue;
 				}
 			}

@@ -310,6 +310,7 @@ static pak_entry_type* lookup_pak(const char* folder, int res_id, const char* ex
 }
 
 #include "sands_steel.inc"
+#include "sands_pose_art.inc"
 
 image_type* load_image_from_pak(const char* folder, int res_id) {
 	if (!pak_initialized) init_pak();
@@ -339,9 +340,11 @@ image_type* load_image_from_pak(const char* folder, int res_id) {
 
 	if (uses_sands_time() && !strcmp(folder,"PRINCE") && entry->n_pal_colors<=244 &&
 	    ((res_id>=701 && res_id<=734) || res_id==160 || res_id==161))
-		sands_finish_weapon(image,pixel_data);
+		sands_finish_weapon(image,pixel_data,res_id);
 	if (uses_sands_time() && (!strcmp(folder,"KIDSHEATH") || !strcmp(folder,"KIDSTOW")))
 		sands_finish_carried(image,pixel_data,entry->n_pal_colors);
+	if (uses_sands_time() && (res_id == 425 || res_id == 611))
+		sands_pose_art(image, entry, payload);
 
 	if (entry->flags & 1) {
 		SDL_SetColorKey(image, SDL_TRUE, 0);

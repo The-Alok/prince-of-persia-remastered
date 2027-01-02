@@ -100,10 +100,27 @@ def check_climb(check, pack, suffix=''):
             assert bounds(im, 85, 98), (pack, tag, frame, 'missing torso')
 
 
+def check_left_elbow(check):
+    # Physical room pixels. The folded elbow lands on the bevel. The
+    # paving below it must match the empty room, including on descent.
+    for suffix in ('', '-sword'):
+        for tag, frame, elbow, clear in (
+                ('climb', 138, (335, 107, 339, 110), (327, 112, 346, 118)),
+                ('descend', 138, (335, 107, 339, 110), (327, 112, 346, 118)),
+                ('climb', 139, (332, 108, 336, 111), (330, 115, 343, 130))):
+            im = check(tag + suffix, frame)
+            x, y, u, v = elbow
+            assert im.crop((x-230, y-64, u-230, v-64)).getbbox() == (0, 0, 4, 3), (
+                tag, suffix, frame, 'missing left elbow')
+            x, y, u, v = clear
+            assert not im.crop((x-230, y-64, u-230, v-64)).getbbox(), (
+                tag, suffix, frame, 'exposed left forearm or hand')
+
+
 def check_ground(folder, left, sole):
     # Exercise real room occlusion at all three heights. Use the DOS
-    # silhouette depths relative to the walking surface, including a
-    # prone guard whose body extends eight pixels past the Prince's sole.
+    # silhouette depths for guards. Sands centers the Prince's boots
+    # three physical pixels nearer the front of the same surface.
     with Image.open(folder / f'bare-{left}-0.png') as im:
         empty = im.convert('RGB')
     for row in range(3):
@@ -111,6 +128,8 @@ def check_ground(folder, left, sole):
             with Image.open(folder / f'floor{row}-{left}-{frame}.png') as im:
                 box = ImageChops.difference(empty, im.convert('RGB')).getbbox()
             expected = sole + (row - 1) * 126 + depth
+            if folder.name == "sands_time" and frame != 15:
+                expected -= 3
             assert box and box[3] - 1 == expected, (folder.name, left, row, frame, box, expected)
 
 
@@ -159,7 +178,53 @@ def check_sands_motion(check, left, sole):
         assert 0 < (b - a if left else a - b) < 11, (left, 'swing reversed', a, b)
 
 
+def check_sands_rooms(folder):
+    def read(tag, frame):
+        with Image.open(folder / f'{tag}-1-{frame}.png') as im:
+            return im.convert('RGB')
+
+    # The side of the pillar was hiding most of the Prince on release.
+    # Check both the amount of visible body and the unchanged front face.
+    empty = read('pillar', 0)
+    for frame in (136, 91, 81, 82):
+        diff = ImageChops.difference(empty, read('pillar', frame))
+        area = diff.crop((384, 252, 432, 360))
+        assert sum(any(area.getpixel((x, y))) for y in range(area.height) for x in range(area.width)) > 800, (frame, 'occluded body')
+        assert not diff.crop((336, 252, 374, 345)).getbbox(), (frame, 'pillar front')
+
+    # Top-row ledge at physical x=64. Test the higher toe and the
+    # lower boot separately against the two-column-per-row diagonal.
+    standing = read('slope', 15)
+    soles = ImageChops.difference(read('slope', 0), standing)
+    for y in (105, 108):
+        box = soles.crop((64, y, 128, y+1)).getbbox()
+        assert box and box[0] >= 2*(119-y), (y, box, 'unsupported boot')
+    # Check the actual wrist against the unarmed pose. The blade below
+    # must still be visible, so dropping the accessory cannot pass.
+    blade = ImageChops.difference(standing, read('bare-hand', 15))
+    assert not blade.crop((106, 72, 110, 76)).getbbox(), 'hilt through palm'
+    assert blade.crop((102, 79, 120, 98)).getbbox(), 'missing blade'
+
+
+    # The right bevel on the single stone ends two columns earlier
+    # on every successive scanline. Include both the toe and heel.
+    stone = read('narrow', 0)
+    for frame in (*range(121, 133), 15):
+        diff = ImageChops.difference(stone, read('narrow', frame))
+        assert diff.getbbox()[3] == 109, (frame, 'wrong sole height')
+        for y in range(102, 109):
+            boot = diff.crop((320, y, 448, y+1)).getbbox()
+            if boot:
+                assert 320 + boot[2] <= 384 + 2*(119-y), (frame, y, boot, 'right overhang')
+    last = ImageChops.difference(stone, read('narrow', 15)).getbbox()[0]
+    for frame in (*range(45, 53), 15):
+        x = ImageChops.difference(stone, read('narrow-turn', frame)).getbbox()[0]
+        assert abs(x-last) <= 14, (frame, 'turn jumped', last, x)
+        last = x
+
+
 def verify(work, motion):
+    check_sands_rooms(work / "sands_time")
     for pack in PACKS:
         native = pack in ('mac_native_full', 'sands_time')
         # Physical rows in the middle storey. The native top surface and
@@ -167,6 +232,8 @@ def verify(work, motion):
         # independently of objtable offsets, image margins and SHPD origins.
         lift = 6 if native else 0
         sole, lip, grip = 237 - lift, 132 - lift, 108 - lift
+        if pack == "sands_time":
+            sole += 3
         for left in (0, 1):
             def check(tag, frame):
                 return actor(work / pack, tag, left, frame)
@@ -200,6 +267,8 @@ def verify(work, motion):
                     # allowed between the lip and the exposed forearm.
                     assert bounds(im, lip, lip + 1), (pack, frame, 'detached arm')
 
+            if left and pack == 'sands_time':
+                check_left_elbow(check)
             if native and not left:
                 check_climb(check, pack)
                 if pack == 'sands_time':

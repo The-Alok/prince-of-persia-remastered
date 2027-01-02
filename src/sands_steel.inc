@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Refinish the 34 weapon poses and both pickup sprites once on unpacking.
 // Read the unmodified indices from the PAK, including opaque black contour
-// pixels. Preserve index zero, silhouette, SHPD origin and the glint rays.
-static void sands_finish_weapon(SDL_Surface *image, const byte *src) {
+// pixels. Keep SHPD origins and pickup glint rays.
+static void sands_finish_weapon(SDL_Surface *image, const byte *src, int rid) {
 	static const SDL_Color metal[] = {
 		{76,99,118,255}, {94,122,144,255}, {115,144,168,255}, {143,170,190,255},
 		{164,194,211,255}, {188,213,228,255}, {209,231,243,255}, {228,245,253,255},
@@ -11,14 +11,23 @@ static void sands_finish_weapon(SDL_Surface *image, const byte *src) {
 	const int first = 256 - (int)(sizeof(metal)/sizeof(metal[0]));
 	SDL_SetPaletteColors(image->format->palette,metal,first,256-first);
 	const int w=image->w, h=image->h;
+	// The guard stance has black motion hatching below the blade.
+	// Exclude it before finding the bevel or it turns into bright steel.
+	byte stance[17][43];
+	if (rid == 704 && w == 43 && h == 17 && SDL_crc32(0, src, sizeof(stance)) == 0x4c51b1feu) {
+		static const byte start[] = {0,0,0,0,0,3,5,7,9,13,25,28,28,28,28,28,28};
+		memcpy(stance, src, sizeof(stance));
+		for (int y=5; y<h; ++y) memset(stance[y], 0, start[y]);
+		src = (const byte*)stance;
+	}
 	SDL_Color *palette=image->format->palette->colors;
 	for (int y=0;y<h;y++) for (int x=0;x<w;x++) {
 		int i=y*w+x;
-		if (!src[i]) continue;
+		byte *p=(byte*)image->pixels+y*image->pitch+x;
+		if (!src[i]) { *p=0; continue; }
 		SDL_Color c=palette[src[i]];
 		bool high=!y || !src[i-w], low=y==h-1 || !src[i+w];
 		bool left=!x || !src[i-1], right=x==w-1 || !src[i+1];
-		byte *p=(byte*)image->pixels+y*image->pitch+x;
 		// Keep bronze fittings distinct even where they share the same
 		// black outline as the blade. Leave the grip's wood grain intact.
 		if (c.r>c.b+20) continue;
